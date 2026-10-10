@@ -1,14 +1,16 @@
-﻿using System.Drawing;
+using MonochromeBitmap;
+using System.Drawing;
 
 namespace ZPLRender.Test
 {
     [TestClass]
+    [OSCondition(OperatingSystems.Windows)]
     public sealed class ZplCommandsTest
     {
         [TestMethod]
         public void SimpleRectangle()
         {
-            ZPL2Bitmap zpl2Bitmap = new ZPL2Bitmap();
+            ZPL2Bitmap zpl2Bitmap = new();
 
             string zpl = @"^XA
             ^FO50,50
@@ -16,16 +18,16 @@ namespace ZPLRender.Test
             ^FS
             ^XZ";
 
-            using Bitmap bitmap = zpl2Bitmap.Render(zpl);
+            MonoBitmap bitmap = zpl2Bitmap.Render(zpl, 500, 500);
             //bitmap.Save("SimpleRectangle.png", System.Drawing.Imaging.ImageFormat.Png);
 
-            Bitmap example = new(200, 200);
+            MonoBitmap example = new(500, 500);
 
-            for(int x = 50; x < 150; x++)
+            for (int x = 50; x < 150; x++)
             {
                 for (int y = 50; y < 60; y++)
                 {
-                        example.SetPixel(x, y, Color.Black);
+                    example.SetPixel(x, y);
                 }
             }
 
@@ -33,31 +35,51 @@ namespace ZPLRender.Test
             {
                 for (int x = 50; x < 60; x++)
                 {
-                    example.SetPixel(x, y, Color.Black);
+                    example.SetPixel(x, y);
                 }
             }
 
-            for (int x = 50; x < 60; x++)
+            for (int x = 140; x < 150; x++)
             {
-                for (int y = 150; y < 160; y++)
+                for (int y = 50; y < 150; y++)
                 {
-                    example.SetPixel(x, y, Color.Black);
+                    example.SetPixel(x, y);
                 }
             }
 
-            for (int y = 50; y < 60; y++)
+            for (int y = 140; y < 150; y++)
             {
-                for (int x = 150; x < 160; x++)
+                for (int x = 50; x < 150; x++)
                 {
-                    example.SetPixel(x, y, Color.Black);
+                    example.SetPixel(x, y);
                 }
             }
+
+            bitmap.Save(@"c:\temp\bitmap.bmp");
+            bitmap.SavePng(@"c:\temp\bitmap.png");
 
             // compare 2 bitmaps
-            for (int x = 0; x < bitmap.Width; x++)
-                for (int y = 0; y < bitmap.Height; y++)
-                    if (bitmap.GetPixel(x,y) != example.GetPixel(x, y))
-                        Assert.Fail($"Bitmaps are not equal at pixel ({x},{y})");
+            if (bitmap.Width != example.Width || bitmap.Height != example.Height)
+                Assert.Fail($"Bitmaps are not equal in size. Expected: {example.Width}x{example.Height}, Actual: {bitmap.Width}x{bitmap.Height}");
+
+            MonoBitmap bitmapClone = bitmap.Clone();
+            bitmapClone.Xor(example);
+
+            if (bitmapClone.CountSetBits() != 0)
+            {
+                bitmapClone.Save(@"c:\temp\xor.bmp");
+
+                MonoBitmap bme = bitmap.Clone();
+                bme.Subtract(example);
+                bme.Save(@"c:\temp\bitmap-example.bmp");
+
+                MonoBitmap emb = example.Clone();
+                emb.Subtract(bitmap);
+                emb.Save(@"c:\temp\example-bitmap.bmp");
+
+                Assert.Fail($"Bitmaps are not equal");
+            }
+        
         }
     }
 }
