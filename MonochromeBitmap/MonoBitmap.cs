@@ -679,5 +679,33 @@ namespace MonochromeBitmap
             return scaled;
         }
 
+        public MonoBitmap Rotate(int degrees)
+        {
+            if (degrees is not (90 or 180 or 270))
+                throw new System.ArgumentOutOfRangeException(nameof(degrees), "Rotation must be 90, 180, or 270 degrees.");
+
+            bool quarterTurn = degrees is 90 or 270;
+            var rotated = new MonoBitmap(quarterTurn ? _height : _width, quarterTurn ? _width : _height);
+
+            for (int y = 0; y < _height; y++)
+            {
+                for (int x = 0; x < _width; x++)
+                {
+                    if (!GetPixelBool(x, y)) continue;
+
+                    (int rotatedX, int rotatedY) = degrees switch
+                    {
+                        90 => (_height - 1 - y, x),
+                        180 => (_width - 1 - x, _height - 1 - y),
+                        270 => (y, _width - 1 - x),
+                        _ => throw new System.ArgumentOutOfRangeException(nameof(degrees))
+                    };
+                    rotated.SetPixel(rotatedX, rotatedY);
+                }
+            }
+
+            return rotated;
+        }
+
     }
 }
