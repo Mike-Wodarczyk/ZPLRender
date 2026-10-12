@@ -7,6 +7,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Remove="Font_0.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Font_0.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="System.Drawing.Common" Version="10.0.12" />
   </ItemGroup>
 

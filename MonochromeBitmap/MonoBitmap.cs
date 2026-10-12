@@ -1,4 +1,6 @@
-﻿namespace MonochromeBitmap
+﻿using System.Text;
+
+namespace MonochromeBitmap
 {
     public class MonoBitmap
     {
@@ -83,8 +85,8 @@
                 for (int x = destX0; x < destX1; x++)
                 {
                     int sx = x - offsetX;
-                    bool v = GetPixelBool(x, y) || other.GetPixelBool(sx, sy);
-                    SetPixel(x, y, v);
+                    // bool v = GetPixelBool(x, y) || other.GetPixelBool(sx, sy);
+                    SetPixel(x, y, other.GetPixelBool(sx, sy));
                 }
             }
         }
@@ -272,9 +274,9 @@
         }
 
         // Color pixel accessor for compatibility with tests (Black = on, White = off)
-        public System.Drawing.Color GetPixel(int x, int y)
+        public bool GetPixel(int x, int y)
         {
-            return GetPixelBool(x, y) ? System.Drawing.Color.Black : System.Drawing.Color.White;
+            return GetPixelBool(x, y);
         }
 
         public void SetPixel(int x, int y, bool on=true)
@@ -565,5 +567,117 @@
             if ((uint)x >= (uint)_width) throw new System.ArgumentOutOfRangeException(nameof(x));
             if ((uint)y >= (uint)_height) throw new System.ArgumentOutOfRangeException(nameof(y));
         }
+
+
+
+        public static MonoBitmap ReadBmpFromFile(string file)
+        {
+            if (string.IsNullOrEmpty(file)) throw new System.ArgumentNullException(nameof(file));
+            if (!System.IO.File.Exists(file)) throw new System.IO.FileNotFoundException("File not found", file);
+            using var fs = System.IO.File.OpenRead(file);
+            return ReadBmpFromStream(fs);
+        }
+
+
+        // Minimal BMP reader for the specific BMP format produced by MonoBitmap.Save: 1bpp BI_RGB with 2-color palette.
+        public static MonoBitmap ReadBmpFromStream(Stream s)
+        {
+            using var br = new BinaryReader(s, Encoding.UTF8, leaveOpen: true);
+            // BITMAPFILEHEADER
+            ushort bfType = br.ReadUInt16(); // 'BM'
+            if (bfType != 0x4D42) throw new InvalidDataException("Not a BMP file");
+            _ = br.ReadUInt32(); // file size
+            _ = br.ReadUInt16(); // reserved1
+            _ = br.ReadUInt16(); // reserved2
+            uint bfOffBits = br.ReadUInt32();
+
+            // BITMAPINFOHEADER
+            uint biSize = br.ReadUInt32();
+            if (biSize < 40) throw new InvalidDataException("Unsupported BMP header");
+            int width = br.ReadInt32();
+            int height = br.ReadInt32();
+            ushort planes = br.ReadUInt16();
+            ushort bitCount = br.ReadUInt16();
+            uint compression = br.ReadUInt32();
+            uint sizeImage = br.ReadUInt32();
+            _ = br.ReadInt32(); // xpels
+            _ = br.ReadInt32(); // ypels
+            _ = br.ReadUInt32(); // clrUsed
+            _ = br.ReadUInt32(); // clrImportant
+
+            if (bitCount != 1) throw new InvalidDataException("Only 1bpp BMP supported");
+            if (compression != 0) throw new InvalidDataException("Only uncompressed BMP supported");
+
+            // Move to palette (assume 2 entries) then pixel data
+            long paletteSize = bfOffBits - 14 - biSize;
+            if (paletteSize > 0) br.ReadBytes((int)paletteSize);
+
+            int absHeight = Math.Abs(height);
+            var bmp = new MonoBitmap(width, absHeight);
+
+            int rowBytes = (width + 7) / 8;
+            int paddedRowBytes = (rowBytes + 3) & ~3;
+
+            // BMP stores rows bottom-up when height positive
+            bool bottomUp = height > 0;
+
+            ConsumeExtendedBitmapInfoHeader(br, biSize);
+
+            for (int row = 0; row < absHeight; row++)
+            {
+                int targetRow = bottomUp ? (absHeight - 1 - row) : row;
+                byte[] rowData = br.ReadBytes(paddedRowBytes);
+                for (int bx = 0; bx < rowBytes; bx++)
+                {
+                    byte b = rowData[bx];
+                    for (int bit = 0; bit < 8; bit++)
+                    {
+                        int x = bx * 8 + bit;
+                        if (x >= width) break;
+                        bool pixel = ((b >> (7 - bit)) & 1) != 0;
+                        if (pixel) bmp.SetPixel(x, targetRow, true);
+                    }
+                }
+            }
+
+            return bmp;
+        }
+
+        // For BMP readers that parse a BITMAPINFOHEADER, call this after reading the standard
+        // 40-byte structure so palette/pixel reads stay aligned when biSize is larger than 40.
+        private static void ConsumeExtendedBitmapInfoHeader(BinaryReader br, uint biSize)
+        {
+            if (br == null) throw new ArgumentNullException(nameof(br));
+            if (biSize < 40) throw new InvalidDataException("Unsupported BMP header");
+
+            const uint bitmapInfoHeaderSize = 40;
+            if (biSize > bitmapInfoHeaderSize)
+            {
+                int remaining = checked((int)(biSize - bitmapInfoHeaderSize));
+                if (br.ReadBytes(remaining).Length != remaining)
+                {
+                    throw new EndOfStreamException("Unexpected end of stream while reading extended BMP header.");
+                }
+            }
+        }
+
+        public MonoBitmap Scale(int newWidth, int newHeight)
+        {
+            if (newWidth <= 0 || newHeight <= 0) throw new System.ArgumentOutOfRangeException("New dimensions must be positive");
+            var scaled = new MonoBitmap(newWidth, newHeight);
+            for (int y = 0; y < newHeight; y++)
+            {
+                int srcY = y * _height / newHeight;
+                for (int x = 0; x < newWidth; x++)
+                {
+                    int srcX = x * _width / newWidth;
+                    bool pixel = GetPixelBool(srcX, srcY);
+                    scaled.SetPixel(x, y, pixel);
+                }
+            }
+            // Replace current bitmap data with scaled data
+            return scaled;
+        }
+
     }
 }
