@@ -3,7 +3,7 @@ namespace ZPLRender.Test
     [TestClass]
     public sealed class CommandErrorTests
     {
-        [DataTestMethod]
+        [TestMethod]
         [DataRow("^AABC", "Invalid ^A0 command: ^AABC")]
         [DataRow("^A0X,1,1", "Invalid ^A0 command: ^A0X,1,1")]
         [DataRow("^A0N,abc", "Invalid ^A0 command: ^A0N,abc")]
