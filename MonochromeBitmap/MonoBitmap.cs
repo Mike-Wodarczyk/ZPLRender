@@ -312,6 +312,21 @@ namespace MonochromeBitmap
                 _data[i] = ~_data[i];
         }
 
+        public void Mirror()
+        {
+            for (int y = 0; y < _height; y++)
+            {
+                for (int x = 0; x < _width / 2; x++)
+                {
+                    int oppositeX = _width - 1 - x;
+                    bool left = GetPixelBool(x, y);
+                    bool right = GetPixelBool(oppositeX, y);
+                    SetPixel(x, y, right);
+                    SetPixel(oppositeX, y, left);
+                }
+            }
+        }
+
         public void FillRect(int x, int y, int width, int height, bool on=true)
         {
             if (width <= 0 || height <= 0) return;
