@@ -18,6 +18,7 @@ internal sealed class TrueTypeOutlineFont
     private readonly Dictionary<int, IReadOnlyList<Point>> _outlineCache = [];
     private readonly Dictionary<int, int> _kerning = [];
     private readonly int _cmapOffset;
+    private readonly int _cmapLength;
     private readonly int _cmapFormat;
 
     private TrueTypeOutlineFont(byte[] data, Dictionary<string, Table> tables)
@@ -60,7 +61,7 @@ internal sealed class TrueTypeOutlineFont
         }
         Require(_hmtx.Offset, (_horizontalMetricCount - 1L) * 4 + 4);
 
-        (_cmapOffset, _cmapFormat) = SelectCmap();
+        (_cmapOffset, _cmapLength, _cmapFormat) = SelectCmap();
         LoadKerning();
     }
 
@@ -145,6 +146,7 @@ internal sealed class TrueTypeOutlineFont
 
     private IReadOnlyList<Point> ReadGlyphPoints(int glyphIndex, int depth)
     {
+        ValidateGlyphIndex(glyphIndex);
         if (_outlineCache.TryGetValue(glyphIndex, out IReadOnlyList<Point>? cached))
         {
             return cached;
@@ -156,6 +158,10 @@ internal sealed class TrueTypeOutlineFont
 
         int start = GetGlyphLocation(glyphIndex);
         int end = GetGlyphLocation(glyphIndex + 1);
+        if (start > _glyf.Length || end > _glyf.Length)
+        {
+            throw new InvalidDataException("Glyph location exceeds the outline table.");
+        }
         if (start == end)
         {
             return _outlineCache[glyphIndex] = [];
@@ -375,6 +381,10 @@ internal sealed class TrueTypeOutlineFont
             {
                 points.Add(point with { X = point.X + translateX, Y = point.Y + translateY });
             }
+            if (points.Count > 1_000_000)
+            {
+                throw new InvalidDataException("Composite glyph contains too many outline points.");
+            }
         } while ((flags & MoreComponents) != 0);
 
         if ((flags & HaveInstructions) != 0)
@@ -387,7 +397,7 @@ internal sealed class TrueTypeOutlineFont
         return points;
     }
 
-    private (int Offset, int Format) SelectCmap()
+    private (int Offset, int Length, int Format) SelectCmap()
     {
         Require(_cmap.Offset, 4);
         int count = ReadUInt16(_cmap.Offset + 2);
@@ -399,8 +409,9 @@ internal sealed class TrueTypeOutlineFont
             int record = _cmap.Offset + 4 + i * 8;
             int platform = ReadUInt16(record);
             int encoding = ReadUInt16(record + 2);
-            int offset = checked(_cmap.Offset + (int)ReadUInt32(record + 4));
-            Require(offset, 2);
+            uint relativeOffset = ReadUInt32(record + 4);
+            RequireWithin(_cmap.Offset, _cmap.Length, relativeOffset, 2);
+            int offset = checked(_cmap.Offset + (int)relativeOffset);
             int format = ReadUInt16(offset);
             if (format == 12 && (platform == 0 || (platform == 3 && encoding == 10)))
             {
@@ -416,13 +427,27 @@ internal sealed class TrueTypeOutlineFont
         if (format12 >= 0)
         {
             Require(format12, 16);
-            Require(format12, ReadUInt32(format12 + 4));
-            return (format12, 12);
+            uint length = ReadUInt32(format12 + 4);
+            RequireWithin(_cmap.Offset, _cmap.Length, format12 - _cmap.Offset, length);
+            Require(format12, length);
+            int groups = checked((int)ReadUInt32(format12 + 12));
+            if (length < 16L + groups * 12L)
+            {
+                throw new InvalidDataException("Unicode character map groups are truncated.");
+            }
+            return (format12, checked((int)length), 12);
         }
         if (format4 >= 0)
         {
-            Require(format4, ReadUInt16(format4 + 2));
-            return (format4, 4);
+            int length = ReadUInt16(format4 + 2);
+            RequireWithin(_cmap.Offset, _cmap.Length, format4 - _cmap.Offset, length);
+            Require(format4, length);
+            int segments = ReadUInt16(format4 + 6) / 2;
+            if (segments == 0 || length < 16L + segments * 8L)
+            {
+                throw new InvalidDataException("Unicode character map segments are invalid.");
+            }
+            return (format4, length, 4);
         }
         throw new InvalidDataException("Font has no supported Unicode character map.");
     }
@@ -435,7 +460,9 @@ internal sealed class TrueTypeOutlineFont
         while (low <= high)
         {
             int middle = low + (high - low) / 2;
-            int group = checked(_cmapOffset + 16 + middle * 12);
+            int relativeGroup = checked(16 + middle * 12);
+            RequireWithin(_cmapOffset, _cmapLength, relativeGroup, 12);
+            int group = _cmapOffset + relativeGroup;
             uint first = ReadUInt32(group);
             uint last = ReadUInt32(group + 4);
             if ((uint)codepoint < first)
@@ -481,13 +508,16 @@ internal sealed class TrueTypeOutlineFont
             }
 
             int delta = ReadInt16(deltas + i * 2);
-            int range = ReadUInt16(rangeOffsets + i * 2);
+            int rangeAddress = rangeOffsets + i * 2;
+            int range = ReadUInt16(rangeAddress);
             if (range == 0)
             {
                 return (codepoint + delta) & 0xFFFF;
             }
 
-            int glyphAddress = checked(rangeOffsets + i * 2 + range + 2 * (codepoint - start));
+            int relativeGlyphAddress = checked(rangeAddress - _cmapOffset + range + 2 * (codepoint - start));
+            RequireWithin(_cmapOffset, _cmapLength, relativeGlyphAddress, 2);
+            int glyphAddress = _cmapOffset + relativeGlyphAddress;
             int glyph = ReadUInt16(glyphAddress);
             return glyph == 0 ? 0 : (glyph + delta) & 0xFFFF;
         }

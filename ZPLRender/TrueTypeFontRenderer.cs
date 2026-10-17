@@ -82,6 +82,10 @@ public static class TrueTypeFontRenderer
         int originY = checked(1 - (int)Math.Floor(minY));
         int width = Math.Max(1, checked((int)Math.Ceiling(maxX) + originX + 1));
         int height = Math.Max(1, checked((int)Math.Ceiling(maxY) + originY + 1));
+        if ((long)width * height > 16_777_216)
+        {
+            throw new ArgumentOutOfRangeException(nameof(text), "Rendered text exceeds the maximum supported bitmap size.");
+        }
         MonoBitmap bitmap = new(width, height);
 
         foreach (List<PointF> contour in contours)
