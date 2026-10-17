@@ -31,10 +31,16 @@ internal sealed class TrueTypeOutlineFont
         _loca = GetRequiredTable(tables, "loca");
         _glyf = GetRequiredTable(tables, "glyf");
         _kern = tables.GetValueOrDefault("kern");
+        Table maxp = GetRequiredTable(tables, "maxp");
 
-        Require(_head.Offset, 54);
-        Require(_hhea.Offset, 36);
-        _glyphCount = ReadUInt16(GetRequiredTable(tables, "maxp").Offset + 4);
+        RequireWithin(_head.Offset, _head.Length, 0, 54);
+        RequireWithin(_hhea.Offset, _hhea.Length, 0, 36);
+        RequireWithin(maxp.Offset, maxp.Length, 0, 6);
+        if (ReadUInt32(_head.Offset + 12) != 0x5F0F3CF5)
+        {
+            throw new InvalidDataException("Font header table has an invalid magic number.");
+        }
+        _glyphCount = ReadUInt16(maxp.Offset + 4);
         _horizontalMetricCount = ReadUInt16(_hhea.Offset + 34);
         _locationFormat = ReadInt16(_head.Offset + 50);
         UnitsPerEm = ReadUInt16(_head.Offset + 18);
@@ -48,18 +54,9 @@ internal sealed class TrueTypeOutlineFont
             throw new InvalidDataException("Font has invalid TrueType metrics.");
         }
 
-        Table maxp = GetRequiredTable(tables, "maxp");
-        Require(maxp.Offset, 6);
         long requiredLocations = (_glyphCount + 1L) * (_locationFormat == 0 ? 2 : 4);
-        if (_locationFormat == 0)
-        {
-            Require(_loca.Offset, requiredLocations);
-        }
-        else
-        {
-            Require(_loca.Offset, requiredLocations);
-        }
-        Require(_hmtx.Offset, (_horizontalMetricCount - 1L) * 4 + 4);
+        RequireWithin(_loca.Offset, _loca.Length, 0, requiredLocations);
+        RequireWithin(_hmtx.Offset, _hmtx.Length, 0, (_horizontalMetricCount - 1L) * 4 + 4);
 
         (_cmapOffset, _cmapLength, _cmapFormat) = SelectCmap();
         LoadKerning();
@@ -140,6 +137,10 @@ internal sealed class TrueTypeOutlineFont
                 contours.Add(points.Skip(start).Take(i - start + 1).ToArray());
                 start = i + 1;
             }
+        }
+        if (start != points.Count)
+        {
+            throw new InvalidDataException("Glyph outline does not end at a contour boundary.");
         }
         return contours;
     }
@@ -426,7 +427,7 @@ internal sealed class TrueTypeOutlineFont
 
         if (format12 >= 0)
         {
-            Require(format12, 16);
+            RequireWithin(_cmap.Offset, _cmap.Length, format12 - _cmap.Offset, 16);
             uint length = ReadUInt32(format12 + 4);
             RequireWithin(_cmap.Offset, _cmap.Length, format12 - _cmap.Offset, length);
             Require(format12, length);
@@ -439,11 +440,12 @@ internal sealed class TrueTypeOutlineFont
         }
         if (format4 >= 0)
         {
+            RequireWithin(_cmap.Offset, _cmap.Length, format4 - _cmap.Offset, 8);
             int length = ReadUInt16(format4 + 2);
             RequireWithin(_cmap.Offset, _cmap.Length, format4 - _cmap.Offset, length);
             Require(format4, length);
             int segments = ReadUInt16(format4 + 6) / 2;
-            if (segments == 0 || length < 16L + segments * 8L)
+            if (segments == 0 || (ReadUInt16(format4 + 6) & 1) != 0 || length < 16L + segments * 8L)
             {
                 throw new InvalidDataException("Unicode character map segments are invalid.");
             }
@@ -537,6 +539,10 @@ internal sealed class TrueTypeOutlineFont
         for (int i = 0; i < subtableCount && cursor + 6 <= tableEnd; i++)
         {
             int length = ReadUInt16(cursor + 2);
+            if (length < 6)
+            {
+                throw new InvalidDataException("Font kerning subtable has an invalid length.");
+            }
             int coverage = ReadUInt16(cursor + 4);
             RequireWithin(_kern.Offset, _kern.Length, cursor - _kern.Offset, length);
             if (ReadUInt16(cursor) == 0 && (coverage & 0x0001) != 0 && (coverage >> 8) == 0

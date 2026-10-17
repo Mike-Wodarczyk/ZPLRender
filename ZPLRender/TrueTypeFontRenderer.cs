@@ -97,25 +97,59 @@ public static class TrueTypeFontRenderer
             }
         }
 
+        byte[] coverage = new byte[checked(width * height)];
+        for (int y = 0; y < height; y++)
+        {
+            for (int sampleY = 0; sampleY < SamplesPerAxis; sampleY++)
+            {
+                float scanY = y + (sampleY + 0.5f) / SamplesPerAxis;
+                List<Crossing> crossings = [];
+                foreach (List<PointF> contour in contours)
+                {
+                    PointF previous = contour[^1];
+                    foreach (PointF current in contour)
+                    {
+                        if (previous.Y <= scanY && current.Y > scanY)
+                        {
+                            float x = previous.X + (scanY - previous.Y)
+                                * (current.X - previous.X) / (current.Y - previous.Y);
+                            crossings.Add(new Crossing(x, -1));
+                        }
+                        else if (previous.Y > scanY && current.Y <= scanY)
+                        {
+                            float x = previous.X + (scanY - previous.Y)
+                                * (current.X - previous.X) / (current.Y - previous.Y);
+                            crossings.Add(new Crossing(x, 1));
+                        }
+
+                        previous = current;
+                    }
+                }
+
+                crossings.Sort(static (first, second) => first.X.CompareTo(second.X));
+                int winding = 0;
+                float intervalStart = 0;
+                foreach (Crossing crossing in crossings)
+                {
+                    int previousWinding = winding;
+                    winding += crossing.WindingDelta;
+                    if (previousWinding == 0 && winding != 0)
+                    {
+                        intervalStart = crossing.X;
+                    }
+                    else if (previousWinding != 0 && winding == 0)
+                    {
+                        AddCoverage(coverage, width, y, intervalStart, crossing.X);
+                    }
+                }
+            }
+        }
+
         for (int y = 0; y < height; y++)
         {
             for (int x = 0; x < width; x++)
             {
-                int coveredSamples = 0;
-                for (int sampleY = 0; sampleY < SamplesPerAxis; sampleY++)
-                {
-                    for (int sampleX = 0; sampleX < SamplesPerAxis; sampleX++)
-                    {
-                        float px = x + (sampleX + 0.5f) / SamplesPerAxis;
-                        float py = y + (sampleY + 0.5f) / SamplesPerAxis;
-                        if (IsInsideContours(contours, px, py))
-                        {
-                            coveredSamples++;
-                        }
-                    }
-                }
-
-                if (coveredSamples >= SamplesPerAxis * SamplesPerAxis / 2)
+                if (coverage[y * width + x] >= SamplesPerAxis * SamplesPerAxis / 2)
                 {
                     bitmap.SetPixel(x, y);
                 }
@@ -232,34 +266,24 @@ public static class TrueTypeFontRenderer
         FlattenQuadratic(curveMidpoint, controlEndMidpoint, end, toCanvas, result, depth + 1);
     }
 
-    private static bool IsInsideContours(IReadOnlyList<List<PointF>> contours, float x, float y)
+    private static void AddCoverage(byte[] coverage, int width, int y, float left, float right)
     {
-        int winding = 0;
-        foreach (List<PointF> contour in contours)
+        int firstPixel = Math.Max(0, (int)MathF.Floor(left));
+        int lastPixel = Math.Min(width - 1, (int)MathF.Ceiling(right));
+        for (int x = firstPixel; x <= lastPixel; x++)
         {
-            PointF previous = contour[^1];
-            foreach (PointF current in contour)
+            int count = 0;
+            for (int sampleX = 0; sampleX < SamplesPerAxis; sampleX++)
             {
-                if (previous.Y <= y)
+                float sample = x + (sampleX + 0.5f) / SamplesPerAxis;
+                if (sample >= left && sample < right)
                 {
-                    if (current.Y > y && IsLeft(previous, current, x, y) > 0)
-                    {
-                        winding++;
-                    }
+                    count++;
                 }
-                else if (current.Y <= y && IsLeft(previous, current, x, y) < 0)
-                {
-                    winding--;
-                }
-
-                previous = current;
             }
+            coverage[y * width + x] += (byte)count;
         }
-        return winding != 0;
     }
-
-    private static float IsLeft(PointF start, PointF end, float x, float y) =>
-        (end.X - start.X) * (y - start.Y) - (x - start.X) * (end.Y - start.Y);
 
     private static TrueTypeOutlineFont.Point Midpoint(
         TrueTypeOutlineFont.Point first,
@@ -270,4 +294,5 @@ public static class TrueTypeFontRenderer
         first.X == second.X && first.Y == second.Y;
 
     private readonly record struct PointF(float X, float Y);
+    private readonly record struct Crossing(float X, int WindingDelta);
 }
