@@ -20,7 +20,8 @@ namespace ZPLRender
         {
             None,
             Text,
-            Barcode
+            Barcode,
+            UPCBarcode
         }
 
         Operation NextOperation = Operation.None;
@@ -28,6 +29,12 @@ namespace ZPLRender
         readonly List<string> RecipeErrors = [];
         char CurrentBarcodeOrientation = 'N';
         int CurrentBarcodeHeight = 10;
+        bool CurrentUPCPrintInterpretation = true;
+        bool CurrentUPCInterpretationAbove;
+        bool CurrentUPCPrintCheckDigit = true;
+        static readonly Lazy<Dictionary<char, DigitGlyph>> Zebra0Digits = new(LoadZebra0Digits);
+
+        private sealed record DigitGlyph(int Width, int Height, int XOffset, int YOffset, MonoBitmap Bitmap);
 
         public MonoBitmap Render(string zpl, int width, int height)
         {
@@ -144,6 +151,17 @@ namespace ZPLRender
                                 RecipeErrors.Add($"Invalid ^FD barcode data: {e.Message}");
                             }
                         }
+                        else if (NextOperation == Operation.UPCBarcode)
+                        {
+                            try
+                            {
+                                DrawUPCA(canvas, text);
+                            }
+                            catch (ArgumentException e)
+                            {
+                                RecipeErrors.Add($"Invalid ^FD barcode data: {e.Message}");
+                            }
+                        }
                         else if (NextOperation == Operation.Text)
                         {
 
@@ -199,6 +217,39 @@ namespace ZPLRender
                         CurrentBarcodeOrientation = orientation;
                         CurrentBarcodeHeight = height;
                         NextOperation = Operation.Barcode;
+                    }
+                    break;
+                case string s when s.StartsWith("^BU"):
+                    {
+                        string[] parts = s[3..].Split(',');
+                        char orientation = parts[0].Length > 0 ? parts[0][0] : 'N';
+                        int height = 10;
+                        char printInterpretation = parts.Length > 2 && parts[2].Length > 0 ? parts[2][0] : 'Y';
+                        char interpretationAbove = parts.Length > 3 && parts[3].Length > 0 ? parts[3][0] : 'N';
+                        char printCheckDigit = parts.Length > 4 && parts[4].Length > 0 ? parts[4][0] : 'Y';
+
+                        if (!"NRIB".Contains(orientation) ||
+                            (parts.Length > 1 && parts[1].Length > 0 &&
+                             (!int.TryParse(parts[1], out height) || height <= 0 || height > 9999)) ||
+                            (parts[0].Length > 1) ||
+                            (parts.Length > 2 && parts[2].Length > 1) ||
+                            (parts.Length > 3 && parts[3].Length > 1) ||
+                            (parts.Length > 4 && parts[4].Length > 1) ||
+                            !"YN".Contains(printInterpretation) ||
+                            !"YN".Contains(interpretationAbove) ||
+                            !"YN".Contains(printCheckDigit) ||
+                            parts.Length > 5)
+                        {
+                            RecipeErrors.Add($"Invalid ^BU command: {s}");
+                            break;
+                        }
+
+                        CurrentBarcodeOrientation = orientation;
+                        CurrentBarcodeHeight = height;
+                        CurrentUPCPrintInterpretation = printInterpretation == 'Y';
+                        CurrentUPCInterpretationAbove = interpretationAbove == 'Y';
+                        CurrentUPCPrintCheckDigit = printCheckDigit == 'Y';
+                        NextOperation = Operation.UPCBarcode;
                     }
                     break;
                 case string s when s.StartsWith("^FO"):
@@ -314,6 +365,132 @@ namespace ZPLRender
                     isBar = !isBar;
                 }
             }
+        }
+
+        private void DrawUPCA(MonoBitmap canvas, string data)
+        {
+            string pattern = UpcABarcode.Encode(data);
+            string digits = data.Length == 11
+                ? data + UpcABarcode.CalculateCheckDigit(data)
+                : data;
+            if (!CurrentUPCPrintCheckDigit)
+            {
+                digits = digits[..^1];
+            }
+
+            const int moduleWidth = 2;
+            const int guardExtension = 5;
+            const int quietZoneModules = 9;
+            const int textGap = 2;
+            int barcodeWidth = (pattern.Length + quietZoneModules * 2) * moduleWidth;
+            int barTop = CurrentUPCPrintInterpretation && CurrentUPCInterpretationAbove
+                ? Zebra0Digits.Value['0'].Height + textGap
+                : 0;
+            int barHeight = CurrentBarcodeHeight + guardExtension * moduleWidth;
+            int textHeight = CurrentUPCPrintInterpretation
+                ? digits.Max(digit => Zebra0Digits.Value[digit].YOffset + Zebra0Digits.Value[digit].Height)
+                : 0;
+            int imageHeight = barTop + barHeight;
+            if (CurrentUPCPrintInterpretation && !CurrentUPCInterpretationAbove)
+            {
+                imageHeight += textGap + textHeight;
+            }
+
+            MonoBitmap barcode = new(barcodeWidth, imageHeight);
+            for (int module = 0; module < pattern.Length; module++)
+            {
+                if (pattern[module] != '1')
+                {
+                    continue;
+                }
+
+                bool guard = module < 3 || module is >= 45 and < 50 || module >= 92;
+                int height = CurrentBarcodeHeight + (guard ? guardExtension * moduleWidth : 0);
+                barcode.FillRect((module + quietZoneModules) * moduleWidth, barTop, moduleWidth, height);
+            }
+
+            if (CurrentUPCPrintInterpretation)
+            {
+                int textWidth = digits.Sum(digit => Zebra0Digits.Value[digit].Width + 1) - 1;
+                int textX = (barcodeWidth - textWidth) / 2;
+                int textY = CurrentUPCInterpretationAbove ? 0 : barTop + barHeight + textGap;
+                foreach (char digit in digits)
+                {
+                    DigitGlyph glyph = Zebra0Digits.Value[digit];
+                    barcode.Add(glyph.Bitmap, textX + glyph.XOffset, textY + glyph.YOffset);
+                    textX += glyph.Width + 1;
+                }
+            }
+
+            barcode = CurrentBarcodeOrientation switch
+            {
+                'R' => barcode.Rotate(90),
+                'I' => barcode.Rotate(180),
+                'B' => barcode.Rotate(270),
+                _ => barcode
+            };
+
+            canvas.Add(barcode, CurrentFieldOriginX, CurrentFieldOriginY);
+        }
+
+        private static Dictionary<char, DigitGlyph> LoadZebra0Digits()
+        {
+            using Stream stream = typeof(ZPL2Bitmap).Assembly.GetManifestResourceStream("ZPLRender.Zebra0.fnt")
+                ?? throw new InvalidOperationException("Embedded Zebra0.fnt resource was not found.");
+            using BinaryReader reader = new(stream);
+            string magic = Encoding.ASCII.GetString(reader.ReadBytes(9)).TrimEnd('\0');
+            if (magic != "ZEBRAFNT1")
+            {
+                throw new InvalidDataException("Invalid Zebra0.fnt header.");
+            }
+
+            int glyphCount = reader.ReadInt32();
+            _ = reader.ReadInt32();
+            Dictionary<char, DigitGlyph> digits = [];
+            for (int i = 0; i < glyphCount; i++)
+            {
+                char code = (char)reader.ReadByte();
+                int width = reader.ReadByte();
+                int height = reader.ReadByte();
+                int xOffset = reader.ReadSByte();
+                int yOffset = reader.ReadSByte();
+                int dataLength = reader.ReadInt32();
+                int bytesPerRow = (width + 7) / 8;
+                if (dataLength != bytesPerRow * height)
+                {
+                    throw new InvalidDataException("Invalid Zebra0.fnt glyph data.");
+                }
+
+                byte[] data = reader.ReadBytes(dataLength);
+                if (data.Length != dataLength)
+                {
+                    throw new EndOfStreamException("Unexpected end of Zebra0.fnt.");
+                }
+
+                if (code is >= '0' and <= '9')
+                {
+                    MonoBitmap bitmap = new(width, height);
+                    for (int y = 0; y < height; y++)
+                    {
+                        for (int x = 0; x < width; x++)
+                        {
+                            if ((data[y * bytesPerRow + x / 8] & (1 << (7 - x % 8))) != 0)
+                            {
+                                bitmap.SetPixel(x, y);
+                            }
+                        }
+                    }
+
+                    digits.Add(code, new DigitGlyph(width, height, xOffset, yOffset, bitmap));
+                }
+            }
+
+            if (digits.Count != 10)
+            {
+                throw new InvalidDataException("Zebra0.fnt does not contain all decimal digits.");
+            }
+
+            return digits;
         }
 
         private void ApplyInlineGraphic(MonoBitmap canvas, int totalBytes, int bytesPerRow, int height, string chars)

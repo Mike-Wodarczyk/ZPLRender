@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Font_0.json" />
+    <EmbeddedResource Include="Zebra0.fnt" LogicalName="ZPLRender.Zebra0.fnt" />
   </ItemGroup>
 
   <ItemGroup>
