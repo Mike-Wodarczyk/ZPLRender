@@ -19,8 +19,6 @@ namespace ZPLRender.Test
             ^XZ";
 
             MonoBitmap bitmap = zpl2Bitmap.Render(zpl, 500, 500);
-            //bitmap.Save("SimpleRectangle.png", System.Drawing.Imaging.ImageFormat.Png);
-
             Assert.IsFalse(zpl2Bitmap.AnyErrors, string.Join(',', zpl2Bitmap.Errors));
 
             MonoBitmap example = new(500, 500);
