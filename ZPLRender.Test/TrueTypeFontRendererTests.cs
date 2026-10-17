@@ -1,5 +1,4 @@
 using MonochromeBitmap;
-using System.Runtime.Versioning;
 using ZPLRender;
 
 namespace ZPLRender.Test;
@@ -8,7 +7,6 @@ namespace ZPLRender.Test;
 public sealed class TrueTypeFontRendererTests
 {
     [TestMethod]
-    [SupportedOSPlatform("windows")]
     public void RenderRejectsNonPositiveFontSize()
     {
         Assert.Throws<ArgumentOutOfRangeException>(
@@ -16,18 +14,32 @@ public sealed class TrueTypeFontRendererTests
     }
 
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
-    [SupportedOSPlatform("windows")]
     public void RenderProducesMonochromeBitmapFromTrueTypeFont()
     {
-        string fontFilePath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.Fonts),
-            "arial.ttf");
+        string? fontFilePath = GetAvailableFontPath();
+        if (fontFilePath is null)
+        {
+            Assert.Inconclusive("No test TrueType font is installed.");
+        }
 
-        MonoBitmap bitmap = TrueTypeFontRenderer.Render("Hello", fontFilePath, 12);
+        MonoBitmap bitmap = TrueTypeFontRenderer.Render("Hello", fontFilePath!, 12);
 
         Assert.IsTrue(bitmap.Width > 0);
         Assert.IsTrue(bitmap.Height > 0);
         Assert.IsTrue(bitmap.CountSetBits() > 0);
+    }
+
+    private static string? GetAvailableFontPath()
+    {
+        string[] candidates =
+        [
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf"),
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
+            "/System/Library/Fonts/Supplemental/Arial.ttf",
+            "/Library/Fonts/Arial.ttf"
+        ];
+
+        return candidates.FirstOrDefault(File.Exists);
     }
 }
