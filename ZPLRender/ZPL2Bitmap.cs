@@ -19,12 +19,15 @@ namespace ZPLRender
         private enum Operation
         {
             None,
-            Text
+            Text,
+            Barcode
         }
 
         Operation NextOperation = Operation.None;
 
         readonly List<string> RecipeErrors = [];
+        char CurrentBarcodeOrientation = 'N';
+        int CurrentBarcodeHeight = 10;
 
         public MonoBitmap Render(string zpl, int width, int height)
         {
@@ -40,11 +43,17 @@ namespace ZPLRender
                 {
                     if (currentCommand.Length > 0)
                     {
-                        ProcessCommand(currentCommand.ToString(), canvas);
+                        string command = currentCommand.ToString();
+                        if (!command.StartsWith("^FD"))
+                        {
+                            command = command.TrimEnd();
+                        }
+                        ProcessCommand(command, canvas);
                         currentCommand.Clear();
                     }
                 }
-                if (currentChar != '\n' && currentChar != '\r' && currentChar != ' ')
+                if (currentChar != '\n' && currentChar != '\r' &&
+                    (currentChar != ' ' || currentCommand.Length > 0))
                      currentCommand.Append(currentChar);
                 recipeCharPos++;
             }
@@ -124,7 +133,18 @@ namespace ZPLRender
                 case string s when s.StartsWith("^FD"):
                     {
                         string text = s[3..];
-                        if (NextOperation == Operation.Text)
+                        if (NextOperation == Operation.Barcode)
+                        {
+                            try
+                            {
+                                DrawCode128(canvas, text);
+                            }
+                            catch (ArgumentException e)
+                            {
+                                RecipeErrors.Add($"Invalid ^FD barcode data: {e.Message}");
+                            }
+                        }
+                        else if (NextOperation == Operation.Text)
                         {
 
                             if (CurrentFontHeight <= 0 || CurrentFontWidth <= 0)
@@ -162,6 +182,23 @@ namespace ZPLRender
                                 DrawText(canvas, text, font, CurrentFieldOriginX, CurrentFieldOriginY, CurrentFontWidth, CurrentFontHeight, CurrentFontOrientation);
                             }
                         }
+                    }
+                    break;
+                case string s when s.StartsWith("^BC"):
+                    {
+                        string[] parts = s[3..].Split(',');
+                        char orientation = parts[0].Length > 0 ? parts[0][0] : 'N';
+                        int height = 10;
+                        if (!"NRIB".Contains(orientation) ||
+                            (parts.Length > 1 && parts[1].Length > 0 &&
+                             (!int.TryParse(parts[1], out height) || height <= 0)))
+                        {
+                            RecipeErrors.Add($"Invalid ^BC command: {s}");
+                            break;
+                        }
+                        CurrentBarcodeOrientation = orientation;
+                        CurrentBarcodeHeight = height;
+                        NextOperation = Operation.Barcode;
                     }
                     break;
                 case string s when s.StartsWith("^FO"):
@@ -233,6 +270,49 @@ namespace ZPLRender
                 default:
                     // Handle unknown commands or ignore
                     break;
+            }
+        }
+
+        private void DrawCode128(MonoBitmap canvas, string data)
+        {
+            int[] codewords = Code128Barcode.Encode(data);
+            int moduleWidth = 2;
+            int totalWidth = codewords.Sum(codeword =>
+                Code128Barcode.Patterns[codeword].Sum(width => width - '0') * moduleWidth);
+            int position = 0;
+            bool isBar = true;
+
+            foreach (int codeword in codewords)
+            {
+                string pattern = Code128Barcode.Patterns[codeword];
+                for (int i = 0; i < pattern.Length; i++)
+                {
+                    int runWidth = (pattern[i] - '0') * moduleWidth;
+                    if (isBar)
+                    {
+                        switch (CurrentBarcodeOrientation)
+                        {
+                            case 'N':
+                                canvas.FillRect(CurrentFieldOriginX + position, CurrentFieldOriginY,
+                                    runWidth, CurrentBarcodeHeight);
+                                break;
+                            case 'R':
+                                canvas.FillRect(CurrentFieldOriginX, CurrentFieldOriginY + position,
+                                    CurrentBarcodeHeight, runWidth);
+                                break;
+                            case 'I':
+                                canvas.FillRect(CurrentFieldOriginX + totalWidth - position - runWidth, CurrentFieldOriginY,
+                                    runWidth, CurrentBarcodeHeight);
+                                break;
+                            case 'B':
+                                canvas.FillRect(CurrentFieldOriginX, CurrentFieldOriginY + totalWidth - position - runWidth,
+                                    CurrentBarcodeHeight, runWidth);
+                                break;
+                        }
+                    }
+                    position += runWidth;
+                    isBar = !isBar;
+                }
             }
         }
 
