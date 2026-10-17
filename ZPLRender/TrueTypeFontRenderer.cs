@@ -1,12 +1,13 @@
 using MonochromeBitmap;
-using StbTrueTypeSharp;
 using System.Text;
 
 namespace ZPLRender;
 
 public static class TrueTypeFontRenderer
 {
-    public static unsafe MonoBitmap Render(string text, string fontFilePath, float fontSizeInPoints)
+    private const int SamplesPerAxis = 4;
+
+    public static MonoBitmap Render(string text, string fontFilePath, float fontSizeInPoints)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentException.ThrowIfNullOrWhiteSpace(fontFilePath);
@@ -19,20 +20,17 @@ public static class TrueTypeFontRenderer
             throw new FileNotFoundException("Font file was not found.", fontFilePath);
         }
 
-        byte[] fontData = File.ReadAllBytes(fontFilePath);
-        using StbTrueType.stbtt_fontinfo font = StbTrueType.CreateFont(fontData, 0)
-            ?? throw new InvalidDataException("Font file does not contain a usable TrueType font.");
+        TrueTypeOutlineFont font = TrueTypeOutlineFont.Load(File.ReadAllBytes(fontFilePath));
+        float scale = fontSizeInPoints * (96f / 72f) / font.UnitsPerEm;
+        float lineHeight = (font.Ascent - font.Descent + font.LineGap) * scale;
+        if (!float.IsFinite(lineHeight) || lineHeight <= 0)
+        {
+            throw new InvalidDataException("Font has invalid vertical metrics.");
+        }
 
-        float scale = StbTrueType.stbtt_ScaleForPixelHeight(font, fontSizeInPoints * (96f / 72f));
-        int ascent;
-        int descent;
-        int lineGap;
-        StbTrueType.stbtt_GetFontVMetrics(font, &ascent, &descent, &lineGap);
-        float baselineOffset = ascent * scale;
-        float lineHeight = (ascent - descent + lineGap) * scale;
-        List<GlyphPlacement> glyphs = [];
+        List<List<PointF>> contours = [];
         float penX = 0;
-        float penY = baselineOffset;
+        float penY = font.Ascent * scale;
         float minX = 0;
         float minY = 0;
         float maxX = 0;
@@ -51,35 +49,31 @@ public static class TrueTypeFontRenderer
                 maxX = Math.Max(maxX, penX);
                 penX = 0;
                 penY += lineHeight;
-                maxY = Math.Max(maxY, penY - baselineOffset + lineHeight);
+                maxY = Math.Max(maxY, penY - font.Ascent * scale + lineHeight);
                 previousCodepoint = 0;
                 continue;
             }
 
+            int glyphIndex = font.GetGlyphIndex(codepoint);
             if (previousCodepoint != 0)
             {
-                penX += StbTrueType.stbtt_GetCodepointKernAdvance(font, previousCodepoint, codepoint) * scale;
+                penX += font.GetKerning(previousCodepoint, codepoint) * scale;
             }
 
-            int x0;
-            int y0;
-            int x1;
-            int y1;
-            int advanceWidth;
-            int leftSideBearing;
-            StbTrueType.stbtt_GetCodepointBitmapBox(font, codepoint, scale, scale,
-                &x0, &y0, &x1, &y1);
-            StbTrueType.stbtt_GetCodepointHMetrics(font, codepoint,
-                &advanceWidth, &leftSideBearing);
-            int glyphWidth = x1 - x0;
-            int glyphHeight = y1 - y0;
-            glyphs.Add(new GlyphPlacement(codepoint, penX, penY, x0, y0, glyphWidth, glyphHeight));
+            foreach (IReadOnlyList<TrueTypeOutlineFont.Point> sourceContour in font.GetGlyphContours(glyphIndex))
+            {
+                List<PointF> flattened = FlattenContour(sourceContour, penX, penY, scale);
+                if (flattened.Count >= 3)
+                {
+                    minX = Math.Min(minX, flattened.Min(point => point.X));
+                    minY = Math.Min(minY, flattened.Min(point => point.Y));
+                    maxX = Math.Max(maxX, flattened.Max(point => point.X));
+                    maxY = Math.Max(maxY, flattened.Max(point => point.Y));
+                    contours.Add(flattened);
+                }
+            }
 
-            minX = Math.Min(minX, penX + x0);
-            minY = Math.Min(minY, penY + y0);
-            maxX = Math.Max(maxX, penX + x1);
-            maxY = Math.Max(maxY, penY + y1);
-            penX += advanceWidth * scale;
+            penX += font.GetAdvanceWidth(glyphIndex) * scale;
             maxX = Math.Max(maxX, penX);
             previousCodepoint = codepoint;
         }
@@ -90,30 +84,36 @@ public static class TrueTypeFontRenderer
         int height = Math.Max(1, checked((int)Math.Ceiling(maxY) + originY + 1));
         MonoBitmap bitmap = new(width, height);
 
-        foreach (GlyphPlacement glyph in glyphs)
+        foreach (List<PointF> contour in contours)
         {
-            if (glyph.Width <= 0 || glyph.Height <= 0)
+            for (int index = 0; index < contour.Count; index++)
             {
-                continue;
+                PointF point = contour[index];
+                contour[index] = new PointF(point.X + originX, point.Y + originY);
             }
+        }
 
-            byte[] coverage = new byte[checked(glyph.Width * glyph.Height)];
-            fixed (byte* buffer = coverage)
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
             {
-                StbTrueType.stbtt_MakeCodepointBitmap(font, buffer, glyph.Width, glyph.Height, glyph.Width,
-                    scale, scale, glyph.Codepoint);
-            }
-
-            int xOffset = checked((int)Math.Round(glyph.X + glyph.XOffset)) + originX;
-            int yOffset = checked((int)Math.Round(glyph.Baseline + glyph.YOffset)) + originY;
-            for (int y = 0; y < glyph.Height; y++)
-            {
-                for (int x = 0; x < glyph.Width; x++)
+                int coveredSamples = 0;
+                for (int sampleY = 0; sampleY < SamplesPerAxis; sampleY++)
                 {
-                    if (coverage[y * glyph.Width + x] >= 128)
+                    for (int sampleX = 0; sampleX < SamplesPerAxis; sampleX++)
                     {
-                        bitmap.SetPixel(xOffset + x, yOffset + y);
+                        float px = x + (sampleX + 0.5f) / SamplesPerAxis;
+                        float py = y + (sampleY + 0.5f) / SamplesPerAxis;
+                        if (IsInsideContours(contours, px, py))
+                        {
+                            coveredSamples++;
+                        }
                     }
+                }
+
+                if (coveredSamples >= SamplesPerAxis * SamplesPerAxis / 2)
+                {
+                    bitmap.SetPixel(x, y);
                 }
             }
         }
@@ -121,12 +121,149 @@ public static class TrueTypeFontRenderer
         return bitmap;
     }
 
-    private readonly record struct GlyphPlacement(
-        int Codepoint,
-        float X,
-        float Baseline,
-        int XOffset,
-        int YOffset,
-        int Width,
-        int Height);
+    private static List<PointF> FlattenContour(
+        IReadOnlyList<TrueTypeOutlineFont.Point> points,
+        float penX,
+        float baselineY,
+        float scale)
+    {
+        int count = points.Count;
+        if (count < 2)
+        {
+            return [];
+        }
+
+        TrueTypeOutlineFont.Point first = points[0];
+        TrueTypeOutlineFont.Point last = points[^1];
+        TrueTypeOutlineFont.Point start;
+        int index;
+        if (first.OnCurve)
+        {
+            start = first;
+            index = 0;
+        }
+        else if (last.OnCurve)
+        {
+            start = last;
+            index = count - 1;
+        }
+        else
+        {
+            start = Midpoint(last, first);
+            index = -1;
+        }
+
+        PointF ToCanvas(TrueTypeOutlineFont.Point point) =>
+            new(penX + point.X * scale, baselineY - point.Y * scale);
+
+        List<PointF> result = [ToCanvas(start)];
+        TrueTypeOutlineFont.Point current = start;
+        int consumed = 0;
+        int nextIndex = index < 0 ? 0 : (index + 1) % count;
+
+        while (consumed < count)
+        {
+            TrueTypeOutlineFont.Point point = points[nextIndex];
+            if (point.OnCurve)
+            {
+                if (!SamePosition(current, point))
+                {
+                    result.Add(ToCanvas(point));
+                }
+                current = point;
+                nextIndex = (nextIndex + 1) % count;
+                consumed++;
+                continue;
+            }
+
+            int followingIndex = (nextIndex + 1) % count;
+            TrueTypeOutlineFont.Point following = points[followingIndex];
+            bool followingOnCurve = following.OnCurve;
+            TrueTypeOutlineFont.Point end = followingOnCurve ? following : Midpoint(point, following);
+            FlattenQuadratic(current, point, end, ToCanvas, result, 0);
+            current = end;
+
+            if (followingOnCurve && consumed + 1 < count)
+            {
+                nextIndex = (followingIndex + 1) % count;
+                consumed += 2;
+            }
+            else
+            {
+                nextIndex = followingIndex;
+                consumed++;
+            }
+        }
+
+        return result;
+    }
+
+    private static void FlattenQuadratic(
+        TrueTypeOutlineFont.Point start,
+        TrueTypeOutlineFont.Point control,
+        TrueTypeOutlineFont.Point end,
+        Func<TrueTypeOutlineFont.Point, PointF> toCanvas,
+        List<PointF> result,
+        int depth)
+    {
+        PointF startPixel = toCanvas(start);
+        PointF controlPixel = toCanvas(control);
+        PointF endPixel = toCanvas(end);
+        float dx = endPixel.X - startPixel.X;
+        float dy = endPixel.Y - startPixel.Y;
+        float controlDistance = Math.Abs(dy * controlPixel.X - dx * controlPixel.Y
+            + endPixel.X * startPixel.Y - endPixel.Y * startPixel.X)
+            / Math.Max(0.0001f, MathF.Sqrt(dx * dx + dy * dy));
+
+        if (depth >= 10 || controlDistance <= 0.2f)
+        {
+            result.Add(endPixel);
+            return;
+        }
+
+        TrueTypeOutlineFont.Point startControlMidpoint = Midpoint(start, control);
+        TrueTypeOutlineFont.Point controlEndMidpoint = Midpoint(control, end);
+        TrueTypeOutlineFont.Point curveMidpoint = Midpoint(startControlMidpoint, controlEndMidpoint);
+        FlattenQuadratic(start, startControlMidpoint, curveMidpoint, toCanvas, result, depth + 1);
+        FlattenQuadratic(curveMidpoint, controlEndMidpoint, end, toCanvas, result, depth + 1);
+    }
+
+    private static bool IsInsideContours(IReadOnlyList<List<PointF>> contours, float x, float y)
+    {
+        int winding = 0;
+        foreach (List<PointF> contour in contours)
+        {
+            PointF previous = contour[^1];
+            foreach (PointF current in contour)
+            {
+                if (previous.Y <= y)
+                {
+                    if (current.Y > y && IsLeft(previous, current, x, y) > 0)
+                    {
+                        winding++;
+                    }
+                }
+                else if (current.Y <= y && IsLeft(previous, current, x, y) < 0)
+                {
+                    winding--;
+                }
+
+                previous = current;
+            }
+        }
+        return winding != 0;
+    }
+
+    private static float IsLeft(PointF start, PointF end, float x, float y) =>
+        (end.X - start.X) * (y - start.Y) - (x - start.X) * (end.Y - start.Y);
+
+    private static TrueTypeOutlineFont.Point Midpoint(
+        TrueTypeOutlineFont.Point first,
+        TrueTypeOutlineFont.Point second) =>
+        new((first.X + second.X) * 0.5f, (first.Y + second.Y) * 0.5f, true, false);
+
+    private static bool SamePosition(TrueTypeOutlineFont.Point first, TrueTypeOutlineFont.Point second) =>
+        first.X == second.X && first.Y == second.Y;
+
+    private readonly record struct PointF(float X, float Y);
 }
