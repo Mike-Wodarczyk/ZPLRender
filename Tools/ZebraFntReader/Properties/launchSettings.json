@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "ZebraFntReader": {
+      "commandName": "Project",
+      "commandLineArgs": " fromjson C:\\Users\\mikew\\source\\repos\\Mike-Wodarczyk\\ZPLRender\\ZPLRender.Test\\Assets\\Zebra0.json  C:\\Users\\mikew\\source\\repos\\Mike-Wodarczyk\\ZPLRender\\ZPLRender.Test\\Assets\\Zebra0b.fnt  "
+    }
+  }
+}

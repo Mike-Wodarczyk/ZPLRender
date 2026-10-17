@@ -1,0 +1,264 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using MonochromeBitmap;
+
+namespace ZebraFontBuilder
+{
+    internal class GlyphEntry
+    {
+        public int Code { get; set; }
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Width { get; set; }
+        public int Height { get; set; }
+        public int XOffset { get; set; }
+        public int YOffset { get; set; }
+        public byte[] Data { get; set; }
+    }
+
+    internal static class Program
+    {
+        // Defaults
+        private const string DefaultPng = @"Fonts\Zebra0.png";
+        private const string OutputFnt = "ZPLRender.Test/Assets/Zebra0.fnt";
+        private const string OutputJson = "ZPLRender.Test/Assets/Zebra0.json";
+        private const int StartAscii = 32; // map first glyph to ASCII 32 by default
+
+        private static void Main(string[] args)
+        {
+            string repoRoot = AppContext.BaseDirectory;
+            // Allow override
+            string pngPath = args.Length > 0 ? args[0] : Path.Combine(FindRepoRoot(), DefaultPng);
+            if (!File.Exists(pngPath))
+            {
+                Console.Error.WriteLine($"Input PNG not found: {pngPath}");
+                return;
+            }
+
+            using var bmp = new Bitmap(pngPath);
+            var mono = Binarize(bmp);
+
+            var rows = DetectRows(mono);
+            var glyphs = new List<GlyphEntry>();
+            int code = StartAscii;
+            foreach (var row in rows)
+            {
+                var segments = SegmentRow(mono, row);
+                // compute baseline in row: bottommost pixel index across segments
+                int rowBaseline = ComputeRowBaseline(mono, row, segments);
+
+                foreach (var seg in segments)
+                {
+                    var g = ExtractGlyph(mono, seg, row, rowBaseline, code);
+                    glyphs.Add(g);
+                    code++;
+                }
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(OutputFnt) ?? ".");
+            using (var fs = File.Open(OutputFnt, FileMode.Create, FileAccess.Write))
+            using (var bw = new BinaryWriter(fs))
+            {
+                // Header
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("ZEBRAFNT1")); // 8 bytes
+                bw.Write((int)glyphs.Count);
+                bw.Write((int)StartAscii);
+
+                foreach (var g in glyphs)
+                {
+                    bw.Write((byte)g.Code);
+                    bw.Write((byte)g.Width);
+                    bw.Write((byte)g.Height);
+                    bw.Write((sbyte)g.XOffset);
+                    bw.Write((sbyte)g.YOffset);
+                    bw.Write((int)g.Data.Length);
+                    bw.Write(g.Data);
+                }
+            }
+
+            // Write JSON manifest
+            var manifest = glyphs.Select(g => new
+            {
+                code = g.Code,
+                width = g.Width,
+                height = g.Height,
+                xOffset = g.XOffset,
+                yOffset = g.YOffset,
+                x = g.X,
+                y = g.Y
+            }).ToArray();
+            Directory.CreateDirectory(Path.GetDirectoryName(OutputJson) ?? ".");
+            File.WriteAllText(OutputJson, JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
+
+            Console.WriteLine($"Wrote {OutputFnt} ({glyphs.Count} glyphs) and {OutputJson}");
+        }
+
+        private static string FindRepoRoot()
+        {
+            // crude: assume working directory is repo root under bin/... so walk up until .git or solution file
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            for (int i = 0; i < 8; i++)
+            {
+                if (dir == null) break;
+                if (dir.GetFiles("ZPLRender.slnx").Any() || dir.GetDirectories(".git").Any()) return dir.FullName;
+                dir = dir.Parent;
+            }
+            return AppContext.BaseDirectory;
+        }
+
+        private static bool[,] Binarize(Bitmap bmp)
+        {
+            int w = bmp.Width;
+            int h = bmp.Height;
+            var outp = new bool[h, w];
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    var c = bmp.GetPixel(x, y);
+                    int lum = (int)(0.299 * c.R + 0.587 * c.G + 0.114 * c.B);
+                    outp[y, x] = lum < 128; // black pixel true
+                }
+            }
+            return outp;
+        }
+
+        private static List<(int top, int bottom)> DetectRows(bool[,] mono)
+        {
+            int h = mono.GetLength(0);
+            int w = mono.GetLength(1);
+            var rows = new List<(int, int)>();
+            int y = 0;
+            while (y < h)
+            {
+                // find next non-empty row
+                while (y < h && IsRowEmpty(mono, y)) y++;
+                if (y >= h) break;
+                int top = y;
+                while (y < h && !IsRowEmpty(mono, y)) y++;
+                int bottom = y - 1;
+                rows.Add((top, bottom));
+            }
+            return rows;
+        }
+
+        private static bool IsRowEmpty(bool[,] mono, int y)
+        {
+            int w = mono.GetLength(1);
+            for (int x = 0; x < w; x++) if (mono[y, x]) return false;
+            return true;
+        }
+
+        private static List<(int left, int right)> SegmentRow(bool[,] mono, (int top, int bottom) row)
+        {
+            int w = mono.GetLength(1);
+            var segments = new List<(int, int)>();
+            int x = 0;
+            while (x < w)
+            {
+                // find next non-empty column slice within row
+                while (x < w && IsColEmptyInRow(mono, x, row)) x++;
+                if (x >= w) break;
+                int left = x;
+                while (x < w && !IsColEmptyInRow(mono, x, row)) x++;
+                int right = x - 1;
+                segments.Add((left, right));
+            }
+            return segments;
+        }
+
+        private static bool IsColEmptyInRow(bool[,] mono, int x, (int top, int bottom) row)
+        {
+            for (int y = row.top; y <= row.bottom; y++) if (mono[y, x]) return false;
+            return true;
+        }
+
+        private static int ComputeRowBaseline(bool[,] mono, (int top, int bottom) row, List<(int left, int right)> segments)
+        {
+            int baseline = row.top; // default
+            int maxBottom = int.MinValue;
+            foreach (var seg in segments)
+            {
+                int bottommost = FindBottommostInSegment(mono, row, seg);
+                if (bottommost > maxBottom) maxBottom = bottommost;
+            }
+            if (maxBottom == int.MinValue) return row.bottom; // no pixels? use bottom
+            return maxBottom;
+        }
+
+        private static int FindBottommostInSegment(bool[,] mono, (int top, int bottom) row, (int left, int right) seg)
+        {
+            for (int y = row.bottom; y >= row.top; y--)
+            {
+                for (int x = seg.left; x <= seg.right; x++) if (mono[y, x]) return y;
+            }
+            return int.MinValue;
+        }
+
+        private static GlyphEntry ExtractGlyph(bool[,] mono, (int left, int right) seg, (int top, int bottom) row, int rowBaseline, int code)
+        {
+            // find glyph bounding box within seg (trim top/bottom white)
+            int top = row.top; int bottom = row.bottom;
+            // trim top
+            int glyphTop = top;
+            for (int y = top; y <= bottom; y++)
+            {
+                bool any = false;
+                for (int x = seg.left; x <= seg.right; x++) if (mono[y, x]) { any = true; break; }
+                if (any) { glyphTop = y; break; }
+            }
+            // trim bottom
+            int glyphBottom = bottom;
+            for (int y = bottom; y >= glyphTop; y--)
+            {
+                bool any = false;
+                for (int x = seg.left; x <= seg.right; x++) if (mono[y, x]) { any = true; break; }
+                if (any) { glyphBottom = y; break; }
+            }
+
+            int width = seg.right - seg.left + 1;
+            int height = glyphBottom - glyphTop + 1;
+            if (height <= 0) height = 1;
+
+            // pack bits MSB-left per row
+            int bytesPerRow = (width + 7) / 8;
+            var data = new byte[bytesPerRow * height];
+            for (int y = 0; y < height; y++)
+            {
+                for (int bx = 0; bx < bytesPerRow; bx++)
+                {
+                    byte b = 0;
+                    for (int bit = 0; bit < 8; bit++)
+                    {
+                        int x = seg.left + bx * 8 + bit;
+                        int yy = glyphTop + y;
+                        if (x <= seg.right && yy <= row.bottom && mono[yy, x])
+                        {
+                            b |= (byte)(1 << (7 - bit));
+                        }
+                    }
+                    data[y * bytesPerRow + bx] = b;
+                }
+            }
+
+            // compute yOffset such that baseline aligns: yOffset = rowBaseline - glyphBottom
+            int yOffset = rowBaseline - glyphBottom;
+            var g = new GlyphEntry
+            {
+                Code = code,
+                X = seg.left,
+                Y = glyphTop,
+                Width = width,
+                Height = height,
+                XOffset = 0,
+                YOffset = yOffset,
+                Data = data
+            };
+            return g;
+        }
+    }
+}
