@@ -21,7 +21,8 @@ namespace ZPLRender
             None,
             Text,
             Barcode,
-            UPCBarcode
+            UPCBarcode,
+            DataMatrix
         }
 
         Operation NextOperation = Operation.None;
@@ -32,6 +33,9 @@ namespace ZPLRender
         bool CurrentUPCPrintInterpretation = true;
         bool CurrentUPCInterpretationAbove;
         bool CurrentUPCPrintCheckDigit = true;
+        int CurrentDataMatrixModuleSize = 10;
+        int CurrentDataMatrixColumns;
+        int CurrentDataMatrixRows;
         static readonly Lazy<Dictionary<char, DigitGlyph>> Zebra0Digits = new(LoadZebra0Digits);
 
         private sealed record DigitGlyph(int Width, int Height, int XOffset, int YOffset, MonoBitmap Bitmap);
@@ -162,6 +166,17 @@ namespace ZPLRender
                                 RecipeErrors.Add($"Invalid ^FD barcode data: {e.Message}");
                             }
                         }
+                        else if (NextOperation == Operation.DataMatrix)
+                        {
+                            try
+                            {
+                                DrawDataMatrix(canvas, text);
+                            }
+                            catch (ArgumentException e)
+                            {
+                                RecipeErrors.Add($"Invalid ^FD barcode data: {e.Message}");
+                            }
+                        }
                         else if (NextOperation == Operation.Text)
                         {
 
@@ -217,6 +232,55 @@ namespace ZPLRender
                         CurrentBarcodeOrientation = orientation;
                         CurrentBarcodeHeight = height;
                         NextOperation = Operation.Barcode;
+                    }
+                    break;
+                case string s when s.StartsWith("^BX"):
+                    {
+                        string[] parts = s[3..].Split(',');
+                        char orientation = parts[0].Length > 0 ? parts[0][0] : 'N';
+                        int moduleSize = 10;
+                        int quality = 200;
+                        int columns = 0;
+                        int rows = 0;
+                        bool valid = parts.Length <= 5 &&
+                            "NRIB".Contains(orientation) &&
+                            parts[0].Length <= 1;
+                        if (parts.Length > 1 && parts[1].Length > 0 &&
+                            (!int.TryParse(parts[1], out moduleSize) || moduleSize <= 0))
+                        {
+                            valid = false;
+                        }
+                        if (parts.Length > 2 && parts[2].Length > 0 &&
+                            (!int.TryParse(parts[2], out quality) || quality != 200))
+                        {
+                            valid = false;
+                        }
+                        if (parts.Length > 3 && parts[3].Length > 0 &&
+                            !int.TryParse(parts[3], out columns))
+                        {
+                            valid = false;
+                        }
+                        if (parts.Length > 4 && parts[4].Length > 0 &&
+                            !int.TryParse(parts[4], out rows))
+                        {
+                            valid = false;
+                        }
+                        if (columns < 0 || rows < 0 || (columns == 0) != (rows == 0))
+                        {
+                            valid = false;
+                        }
+
+                        if (!valid)
+                        {
+                            RecipeErrors.Add($"Invalid ^BX command: {s}");
+                            break;
+                        }
+
+                        CurrentBarcodeOrientation = orientation;
+                        CurrentDataMatrixModuleSize = moduleSize;
+                        CurrentDataMatrixColumns = columns;
+                        CurrentDataMatrixRows = rows;
+                        NextOperation = Operation.DataMatrix;
                     }
                     break;
                 case string s when s.StartsWith("^BU"):
@@ -431,6 +495,13 @@ namespace ZPLRender
             };
 
             canvas.Add(barcode, CurrentFieldOriginX, CurrentFieldOriginY);
+        }
+
+        private void DrawDataMatrix(MonoBitmap canvas, string data)
+        {
+            DataMatrixBarcode.Draw(canvas, data, CurrentDataMatrixModuleSize,
+                CurrentDataMatrixColumns, CurrentDataMatrixRows, CurrentFieldOriginX, CurrentFieldOriginY,
+                CurrentBarcodeOrientation);
         }
 
         private static Dictionary<char, DigitGlyph> LoadZebra0Digits()
