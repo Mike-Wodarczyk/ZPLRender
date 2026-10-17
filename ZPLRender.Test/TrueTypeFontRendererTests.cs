@@ -27,6 +27,13 @@ public sealed class TrueTypeFontRendererTests
         Assert.IsTrue(bitmap.Width > 0);
         Assert.IsTrue(bitmap.Height > 0);
         Assert.IsTrue(bitmap.CountSetBits() > 0);
+
+        MonoBitmap larger = TrueTypeFontRenderer.Render("Hello", fontFilePath!, 24);
+        Assert.IsTrue(larger.Width > bitmap.Width);
+        Assert.IsTrue(larger.Height > bitmap.Height);
+
+        MonoBitmap multiline = TrueTypeFontRenderer.Render("Hello\nHello", fontFilePath!, 12);
+        Assert.IsTrue(multiline.Height > bitmap.Height);
     }
 
     private static string? GetAvailableFontPath()
