@@ -133,7 +133,7 @@ namespace ZPLRender
             {
                 DrawText(canvas, text, font, settings.CurrentFieldOriginX, settings.CurrentFieldOriginY,
                     settings.CurrentFontWidth, settings.CurrentFontHeight, settings.CurrentFontOrientation,
-                    settings.CurrentFieldBlock);
+                    settings.CurrentFieldBlock, settings.CurrentFieldReverse);
             }
         }
 
@@ -470,7 +470,14 @@ namespace ZPLRender
                 'B' => image.Rotate(270),
                 _ => image
             };
-            canvas.Add(image, CurrentFieldOriginX, CurrentFieldOriginY);
+            if (Settings.CurrentFieldReverse)
+            {
+                canvas.Xor(image, CurrentFieldOriginX, CurrentFieldOriginY);
+            }
+            else
+            {
+                canvas.Add(image, CurrentFieldOriginX, CurrentFieldOriginY);
+            }
         }
 
         private byte GetByte(string v)
@@ -509,7 +516,7 @@ namespace ZPLRender
                 };
         }
 
-        private static void DrawText(MonoBitmap canvas, string text, LocalFont font, int currentFieldOriginX, int currentFieldOriginY, int currentFontWidth, int currentFontHeight, char currentFontOrientation, FieldBlock? block = null)
+        private static void DrawText(MonoBitmap canvas, string text, LocalFont font, int currentFieldOriginX, int currentFieldOriginY, int currentFontWidth, int currentFontHeight, char currentFontOrientation, FieldBlock? block = null, bool reverse = false)
         {
             int stepDistanceX = currentFontWidth > 0 ? currentFontWidth + 1 : font.Width + 1;
             int textHeight = currentFontHeight > 0 ? currentFontHeight : font.Height;
@@ -517,7 +524,7 @@ namespace ZPLRender
             {
                 int fieldWidth = Math.Max(1, text.Length * stepDistanceX);
                 DrawLine(canvas, text, font, currentFieldOriginX, currentFieldOriginY, currentFontWidth, currentFontHeight,
-                    stepDistanceX, 0, currentFontOrientation, fieldWidth, textHeight);
+                    stepDistanceX, 0, currentFontOrientation, fieldWidth, textHeight, reverse: reverse);
                 return;
             }
 
@@ -551,13 +558,13 @@ namespace ZPLRender
                 }
                 int y = lineIndex * lineHeight;
                 DrawLine(canvas, line, font, currentFieldOriginX, currentFieldOriginY, currentFontWidth, currentFontHeight,
-                    stepDistanceX, 0, currentFontOrientation, block.Width, fieldHeight, x, y, extraPerGap, remainder);
+                    stepDistanceX, 0, currentFontOrientation, block.Width, fieldHeight, x, y, extraPerGap, remainder, reverse);
             }
         }
 
         private static void DrawLine(MonoBitmap canvas, string text, LocalFont font, int fieldX, int fieldY, int currentFontWidth,
             int currentFontHeight, int stepDistanceX, int stepDistanceY, char orientation, int fieldWidth, int fieldHeight,
-            int lineX = 0, int lineY = 0, int extraPerGap = 0, int remainder = 0)
+            int lineX = 0, int lineY = 0, int extraPerGap = 0, int remainder = 0, bool reverse = false)
         {
             int positionX = lineX;
             int positionY = lineY;
@@ -597,7 +604,14 @@ namespace ZPLRender
                         'B' => monoBitmap.Rotate(270),
                         _ => monoBitmap
                     };
-                    canvas.Add(monoBitmap, x, y);
+                    if (reverse)
+                    {
+                        canvas.Xor(monoBitmap, x, y);
+                    }
+                    else
+                    {
+                        canvas.Add(monoBitmap, x, y);
+                    }
                 }
                 positionX += stepDistanceX;
                 positionY += stepDistanceY;

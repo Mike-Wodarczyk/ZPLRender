@@ -18,10 +18,27 @@ internal sealed class GraphicBoxCommand : ZPLCommandBase
             {
                 (width, height) = (height, width);
             }
-            bitmap.FillRect(settings.CurrentFieldOriginX, settings.CurrentFieldOriginY, width, borderWidth);
-            bitmap.FillRect(settings.CurrentFieldOriginX, settings.CurrentFieldOriginY, borderWidth, height);
-            bitmap.FillRect(settings.CurrentFieldOriginX + width - borderWidth, settings.CurrentFieldOriginY, borderWidth, height);
-            bitmap.FillRect(settings.CurrentFieldOriginX, settings.CurrentFieldOriginY + height - borderWidth, width, borderWidth);
+            MonoBitmap target = bitmap;
+            int originX = settings.CurrentFieldOriginX;
+            int originY = settings.CurrentFieldOriginY;
+            if (settings.CurrentFieldReverse)
+            {
+                if (width <= 0 || height <= 0)
+                {
+                    return;
+                }
+                target = new MonoBitmap(width, height);
+                originX = 0;
+                originY = 0;
+            }
+            target.FillRect(originX, originY, width, borderWidth);
+            target.FillRect(originX, originY, borderWidth, height);
+            target.FillRect(originX + width - borderWidth, originY, borderWidth, height);
+            target.FillRect(originX, originY + height - borderWidth, width, borderWidth);
+            if (settings.CurrentFieldReverse)
+            {
+                bitmap.Xor(target, settings.CurrentFieldOriginX, settings.CurrentFieldOriginY);
+            }
         }
         else
         {
