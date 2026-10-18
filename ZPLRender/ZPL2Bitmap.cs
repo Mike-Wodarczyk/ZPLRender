@@ -1,59 +1,54 @@
 ﻿using MonochromeBitmap;
 using System.Reflection;
 using System.Text;
+using FieldBlock = ZPLRender.GlobalSettings.FieldBlock;
 
 namespace ZPLRender
 {
     public class ZPL2Bitmap
     {
-        int CurrentFieldOriginX = 0;
-        int CurrentFieldOriginY = 0;
-        int CurrentFontHeight = 0;
-        int CurrentFontWidth = 0;
-        string CurrentFont = "0"; // Default font
+        internal readonly GlobalSettings Settings;
 
-        char CurrentFontOrientation = 'N'; // N=Normal, R=Rotated, I=Inverted, B=Bottom-up
+        private static readonly IZPLCommand[] Commands = Assembly.GetExecutingAssembly()
+            .GetTypes()
+            .Where(type => !type.IsAbstract && typeof(IZPLCommand).IsAssignableFrom(type))
+            .OrderBy(type => type.FullName, StringComparer.Ordinal)
+            .Select(type => (IZPLCommand)Activator.CreateInstance(type, nonPublic: true)!)
+            .ToArray();
 
-        readonly Dictionary<string, LocalFont> Fonts = []; 
+        private int CurrentFieldOriginX { get => Settings.CurrentFieldOriginX; set => Settings.CurrentFieldOriginX = value; }
+        private int CurrentFieldOriginY { get => Settings.CurrentFieldOriginY; set => Settings.CurrentFieldOriginY = value; }
+        private int CurrentFontHeight { get => Settings.CurrentFontHeight; set => Settings.CurrentFontHeight = value; }
+        private int CurrentFontWidth { get => Settings.CurrentFontWidth; set => Settings.CurrentFontWidth = value; }
+        private string CurrentFont { get => Settings.CurrentFont; set => Settings.CurrentFont = value; }
+        private char CurrentFontOrientation { get => Settings.CurrentFontOrientation; set => Settings.CurrentFontOrientation = value; }
+        private Dictionary<string, LocalFont> Fonts => Settings.Fonts;
+        private FieldBlock? CurrentFieldBlock { get => Settings.CurrentFieldBlock; set => Settings.CurrentFieldBlock = value; }
+        private List<string> RecipeErrors => Settings.RecipeErrors;
+        private char CurrentBarcodeOrientation { get => Settings.CurrentBarcodeOrientation; set => Settings.CurrentBarcodeOrientation = value; }
+        private int CurrentBarcodeHeight { get => Settings.CurrentBarcodeHeight; set => Settings.CurrentBarcodeHeight = value; }
+        private bool CurrentUPCPrintInterpretation { get => Settings.CurrentUPCPrintInterpretation; set => Settings.CurrentUPCPrintInterpretation = value; }
+        private bool CurrentUPCInterpretationAbove { get => Settings.CurrentUPCInterpretationAbove; set => Settings.CurrentUPCInterpretationAbove = value; }
+        private bool CurrentUPCPrintCheckDigit { get => Settings.CurrentUPCPrintCheckDigit; set => Settings.CurrentUPCPrintCheckDigit = value; }
+        private bool CurrentEAN13PrintInterpretation { get => Settings.CurrentEAN13PrintInterpretation; set => Settings.CurrentEAN13PrintInterpretation = value; }
+        private bool CurrentEAN13InterpretationAbove { get => Settings.CurrentEAN13InterpretationAbove; set => Settings.CurrentEAN13InterpretationAbove = value; }
+        private bool CurrentInterleaved2of5PrintInterpretation { get => Settings.CurrentInterleaved2of5PrintInterpretation; set => Settings.CurrentInterleaved2of5PrintInterpretation = value; }
+        private bool CurrentInterleaved2of5InterpretationAbove { get => Settings.CurrentInterleaved2of5InterpretationAbove; set => Settings.CurrentInterleaved2of5InterpretationAbove = value; }
+        private bool CurrentInterleaved2of5AddCheckDigit { get => Settings.CurrentInterleaved2of5AddCheckDigit; set => Settings.CurrentInterleaved2of5AddCheckDigit = value; }
+        private int CurrentInterleaved2of5NarrowWidth { get => Settings.CurrentInterleaved2of5NarrowWidth; set => Settings.CurrentInterleaved2of5NarrowWidth = value; }
+        private double CurrentInterleaved2of5WideRatio { get => Settings.CurrentInterleaved2of5WideRatio; set => Settings.CurrentInterleaved2of5WideRatio = value; }
+        private int CurrentInterleaved2of5DefaultHeight { get => Settings.CurrentInterleaved2of5DefaultHeight; set => Settings.CurrentInterleaved2of5DefaultHeight = value; }
+        private int CurrentDataMatrixModuleSize { get => Settings.CurrentDataMatrixModuleSize; set => Settings.CurrentDataMatrixModuleSize = value; }
+        private int CurrentDataMatrixColumns { get => Settings.CurrentDataMatrixColumns; set => Settings.CurrentDataMatrixColumns = value; }
+        private int CurrentDataMatrixRows { get => Settings.CurrentDataMatrixRows; set => Settings.CurrentDataMatrixRows = value; }
+        private int CurrentQRModuleSize { get => Settings.CurrentQRModuleSize; set => Settings.CurrentQRModuleSize = value; }
+        private char CurrentQRErrorCorrection { get => Settings.CurrentQRErrorCorrection; set => Settings.CurrentQRErrorCorrection = value; }
+        private int CurrentQRMask { get => Settings.CurrentQRMask; set => Settings.CurrentQRMask = value; }
 
-        private sealed record FieldBlock(int Width, int MaxLines, int LineSpacing, char Justification, int HangingIndent);
-
-        FieldBlock? CurrentFieldBlock;
-
-        private enum Operation
+        public ZPL2Bitmap()
         {
-            None,
-            Text,
-            Barcode,
-            UPCBarcode,
-            EAN13Barcode,
-            Interleaved2of5Barcode,
-            DataMatrix,
-            QRCode
+            Settings = new GlobalSettings { Renderer = this };
         }
-
-        Operation NextOperation = Operation.None;
-
-        readonly List<string> RecipeErrors = [];
-        char CurrentBarcodeOrientation = 'N';
-        int CurrentBarcodeHeight = 10;
-        bool CurrentUPCPrintInterpretation = true;
-        bool CurrentUPCInterpretationAbove;
-        bool CurrentUPCPrintCheckDigit = true;
-        bool CurrentEAN13PrintInterpretation = true;
-        bool CurrentEAN13InterpretationAbove;
-        bool CurrentInterleaved2of5PrintInterpretation = true;
-        bool CurrentInterleaved2of5InterpretationAbove;
-        bool CurrentInterleaved2of5AddCheckDigit;
-        int CurrentInterleaved2of5NarrowWidth = 2;
-        double CurrentInterleaved2of5WideRatio = 3;
-        int CurrentInterleaved2of5DefaultHeight = 10;
-        int CurrentDataMatrixModuleSize = 10;
-        int CurrentDataMatrixColumns;
-        int CurrentDataMatrixRows;
-        int CurrentQRModuleSize = 3;
-        char CurrentQRErrorCorrection;
-        int CurrentQRMask = 7;
         static readonly Lazy<Dictionary<char, DigitGlyph>> Zebra0Digits = new(LoadZebra0Digits);
 
         private sealed record DigitGlyph(int Width, int Height, int XOffset, int YOffset, MonoBitmap Bitmap);
@@ -96,525 +91,53 @@ namespace ZPLRender
 
         private void ProcessCommand(string cmd, MonoBitmap canvas)
         {
-            switch (cmd)
+            foreach (IZPLCommand command in Commands)
             {
-                case string s when s.StartsWith("^A") && !s.StartsWith("^A@"):
-                    {
-                        string[] parts = s[2..].Split(',');
-
-                        if (parts.Length < 0)
-                        {
-                            RecipeErrors.Add($"Invalid ^A command: {s}");
-                            break;
-                        }
-
-                        if (parts[0].Length > 2)
-                        {
-                            RecipeErrors.Add($"Invalid ^A0 command: {s}");
-                            break;
-                        }
-
-                        CurrentFont = parts[0][..1];
-
-                        if (parts[0].Length >= 2)
-                        {
-                            char orientation = parts[0][1];
-                            if (!"NRIB".Contains(orientation))
-                            {
-                                RecipeErrors.Add($"Invalid ^A0 command: {s}");
-                                break;
-                            }
-                            else
-                            {
-                                CurrentFontOrientation = orientation;
-                            }
-                        }
-
-
-                        if (parts.Length >= 2)
-                        {
-                            if (int.TryParse(parts[1], out int fontHeight))
-                            {
-                                CurrentFontHeight = fontHeight;
-                            }
-                            else
-                            {
-                                RecipeErrors.Add($"Invalid ^A0 command: {s}");
-                                break;
-                            }
-                        }
-
-                        if (parts.Length >= 3)
-                        {
-                            if (int.TryParse(parts[2], out int fontWidth))
-                            {
-                                CurrentFontWidth = fontWidth;
-                            }
-                            else
-                            {
-                                RecipeErrors.Add($"Invalid ^A0 command: {s}");
-                                break;
-                            }
-                        }
-                        NextOperation = Operation.Text;
-                    }
-                    break;
-                case string s when s.StartsWith("^FD"):
-                    {
-                        string text = s[3..];
-                        if (NextOperation == Operation.Barcode)
-                        {
-                            try
-                            {
-                                DrawCode128(canvas, text);
-                            }
-                            catch (ArgumentException e)
-                            {
-                                RecipeErrors.Add($"Invalid ^FD barcode data: {e.Message}");
-                            }
-                        }
-                        else if (NextOperation == Operation.UPCBarcode)
-                        {
-                            try
-                            {
-                                DrawUPCA(canvas, text);
-                            }
-                            catch (ArgumentException e)
-                            {
-                                RecipeErrors.Add($"Invalid ^FD barcode data: {e.Message}");
-                            }
-                        }
-                        else if (NextOperation == Operation.EAN13Barcode)
-                        {
-                            try
-                            {
-                                DrawEAN13(canvas, text);
-                            }
-                            catch (ArgumentException e)
-                            {
-                                RecipeErrors.Add($"Invalid ^FD barcode data: {e.Message}");
-                            }
-                        }
-                        else if (NextOperation == Operation.Interleaved2of5Barcode)
-                        {
-                            try
-                            {
-                                DrawInterleaved2of5(canvas, text);
-                            }
-                            catch (ArgumentException e)
-                            {
-                                RecipeErrors.Add($"Invalid ^FD barcode data: {e.Message}");
-                            }
-                        }
-                        else if (NextOperation == Operation.DataMatrix)
-                        {
-                            try
-                            {
-                                DrawDataMatrix(canvas, text);
-                            }
-                            catch (ArgumentException e)
-                            {
-                                RecipeErrors.Add($"Invalid ^FD barcode data: {e.Message}");
-                            }
-                        }
-                        else if (NextOperation == Operation.QRCode)
-                        {
-                            try
-                            {
-                                DrawQRCode(canvas, text);
-                            }
-                            catch (ArgumentException e)
-                            {
-                                RecipeErrors.Add($"Invalid ^FD barcode data: {e.Message}");
-                            }
-                        }
-                        else if (NextOperation == Operation.Text)
-                        {
-
-                            if (CurrentFontHeight <= 0 || CurrentFontWidth <= 0)
-                            {
-                                RecipeErrors.Add($"Invalid font size for ^FD command: {s}");
-                                break;
-                            }
-                            // Render the text onto the canvas at the current field origin
-
-                            LocalFont? font = null;
-                            if (CurrentFont == "0")
-                            {
-                                if (!Fonts.ContainsKey(CurrentFont))
-                                {
-                                    Stream? fs = Assembly.GetCallingAssembly().GetManifestResourceStream("ZPLRender.Font_0.json");
-                                    if (fs == null) throw new Exception("Embedded resource 'Font_0.json' not found. Ensure it is added to the project as an embedded resource.");
-                                    {
-                                        using var reader = new StreamReader(fs);
-                                        string json = reader.ReadToEnd();
-                                        font = System.Text.Json.JsonSerializer.Deserialize<LocalFont>(json);
-                                        if (font != null)
-                                        {
-                                            Fonts[CurrentFont] = font;
-                                        }
-                                    }
-                                }
-                                else
-                                {
-                                    font = Fonts[CurrentFont];
-                                }
-                            }
-
-                            if (font != null)
-                            {
-                                DrawText(canvas, text, font, CurrentFieldOriginX, CurrentFieldOriginY, CurrentFontWidth, CurrentFontHeight, CurrentFontOrientation, CurrentFieldBlock);
-                            }
-                        }
-                    }
-                    break;
-                case string s when s.StartsWith("^BE"):
-                    {
-                        string[] parts = s[3..].Split(',');
-                        char orientation = parts[0].Length > 0 ? parts[0][0] : 'N';
-                        int height = 10;
-                        char printInterpretation = parts.Length > 2 && parts[2].Length > 0 ? parts[2][0] : 'Y';
-                        char interpretationAbove = parts.Length > 3 && parts[3].Length > 0 ? parts[3][0] : 'N';
-
-                        if (!"NRIB".Contains(orientation) ||
-                            (parts.Length > 1 && parts[1].Length > 0 &&
-                             (!int.TryParse(parts[1], out height) || height <= 0 || height > 32000)) ||
-                            parts[0].Length > 1 ||
-                            (parts.Length > 2 && parts[2].Length > 1) ||
-                            (parts.Length > 3 && parts[3].Length > 1) ||
-                            !"YN".Contains(printInterpretation) ||
-                            !"YN".Contains(interpretationAbove) ||
-                            parts.Length > 4)
-                        {
-                            RecipeErrors.Add($"Invalid ^BE command: {s}");
-                            break;
-                        }
-
-                        CurrentBarcodeOrientation = orientation;
-                        CurrentBarcodeHeight = height;
-                        CurrentEAN13PrintInterpretation = printInterpretation == 'Y';
-                        CurrentEAN13InterpretationAbove = interpretationAbove == 'Y';
-                        NextOperation = Operation.EAN13Barcode;
-                    }
-                    break;
-                case string s when s.StartsWith("^BC"):
-                    {
-                        string[] parts = s[3..].Split(',');
-                        char orientation = parts[0].Length > 0 ? parts[0][0] : 'N';
-                        int height = 10;
-                        if (!"NRIB".Contains(orientation) ||
-                            (parts.Length > 1 && parts[1].Length > 0 &&
-                             (!int.TryParse(parts[1], out height) || height <= 0)))
-                        {
-                            RecipeErrors.Add($"Invalid ^BC command: {s}");
-                            break;
-                        }
-                        CurrentBarcodeOrientation = orientation;
-                        CurrentBarcodeHeight = height;
-                        NextOperation = Operation.Barcode;
-                    }
-                    break;
-                case string s when s.StartsWith("^B2"):
-                    {
-                        string[] parts = s[3..].Split(',');
-                        char orientation = parts[0].Length > 0 ? parts[0][0] : 'N';
-                        int height = CurrentInterleaved2of5DefaultHeight;
-                        char printInterpretation = parts.Length > 2 && parts[2].Length > 0 ? parts[2][0] : 'Y';
-                        char interpretationAbove = parts.Length > 3 && parts[3].Length > 0 ? parts[3][0] : 'N';
-                        char addCheckDigit = parts.Length > 4 && parts[4].Length > 0 ? parts[4][0] : 'N';
-
-                        if (parts.Length > 5 || parts[0].Length > 1 || !"NRIB".Contains(orientation) ||
-                            (parts.Length > 1 && parts[1].Length > 0 &&
-                             (!int.TryParse(parts[1], out height) || height <= 0 || height > 32000)) ||
-                            (parts.Length > 2 && parts[2].Length > 1) ||
-                            (parts.Length > 3 && parts[3].Length > 1) ||
-                            (parts.Length > 4 && parts[4].Length > 1) ||
-                            !"YN".Contains(printInterpretation) ||
-                            !"YN".Contains(interpretationAbove) ||
-                            !"YN".Contains(addCheckDigit))
-                        {
-                            RecipeErrors.Add($"Invalid ^B2 command: {s}");
-                            break;
-                        }
-
-                        CurrentBarcodeOrientation = orientation;
-                        CurrentBarcodeHeight = height;
-                        CurrentInterleaved2of5PrintInterpretation = printInterpretation == 'Y';
-                        CurrentInterleaved2of5InterpretationAbove = interpretationAbove == 'Y';
-                        CurrentInterleaved2of5AddCheckDigit = addCheckDigit == 'Y';
-                        NextOperation = Operation.Interleaved2of5Barcode;
-                    }
-                    break;
-                case string s when s.StartsWith("^BY"):
-                    {
-                        string[] parts = s[3..].Split(',');
-                        int narrowWidth = CurrentInterleaved2of5NarrowWidth;
-                        double wideRatio = CurrentInterleaved2of5WideRatio;
-                        int defaultHeight = CurrentInterleaved2of5DefaultHeight;
-                        if (parts.Length > 3 ||
-                            (parts.Length > 0 && parts[0].Length > 0 &&
-                             (!int.TryParse(parts[0], out narrowWidth) || narrowWidth is < 1 or > 10)) ||
-                            (parts.Length > 1 && parts[1].Length > 0 &&
-                             (!double.TryParse(parts[1], System.Globalization.NumberStyles.AllowDecimalPoint,
-                                 System.Globalization.CultureInfo.InvariantCulture, out wideRatio) ||
-                              wideRatio is < 2 or > 3)) ||
-                            (parts.Length > 2 && parts[2].Length > 0 &&
-                             (!int.TryParse(parts[2], out defaultHeight) || defaultHeight is < 1 or > 32000))
-                           )
-                        {
-                            RecipeErrors.Add($"Invalid ^BY command: {s}");
-                            break;
-                        }
-
-                        CurrentInterleaved2of5NarrowWidth = narrowWidth;
-                        CurrentInterleaved2of5WideRatio = wideRatio;
-                        CurrentInterleaved2of5DefaultHeight = defaultHeight;
-                    }
-                    break;
-                case string s when s.StartsWith("^BX"):
-                    {
-                        string[] parts = s[3..].Split(',');
-                        char orientation = parts[0].Length > 0 ? parts[0][0] : 'N';
-                        int moduleSize = 10;
-                        int quality = 200;
-                        int columns = 0;
-                        int rows = 0;
-                        bool valid = parts.Length <= 5 &&
-                            "NRIB".Contains(orientation) &&
-                            parts[0].Length <= 1;
-                        if (parts.Length > 1 && parts[1].Length > 0 &&
-                            (!int.TryParse(parts[1], out moduleSize) || moduleSize <= 0))
-                        {
-                            valid = false;
-                        }
-                        if (parts.Length > 2 && parts[2].Length > 0 &&
-                            (!int.TryParse(parts[2], out quality) || quality != 200))
-                        {
-                            valid = false;
-                        }
-                        if (parts.Length > 3 && parts[3].Length > 0 &&
-                            !int.TryParse(parts[3], out columns))
-                        {
-                            valid = false;
-                        }
-                        if (parts.Length > 4 && parts[4].Length > 0 &&
-                            !int.TryParse(parts[4], out rows))
-                        {
-                            valid = false;
-                        }
-                        if (columns < 0 || rows < 0 || (columns == 0) != (rows == 0))
-                        {
-                            valid = false;
-                        }
-
-                        if (!valid)
-                        {
-                            RecipeErrors.Add($"Invalid ^BX command: {s}");
-                            break;
-                        }
-
-                        CurrentBarcodeOrientation = orientation;
-                        CurrentDataMatrixModuleSize = moduleSize;
-                        CurrentDataMatrixColumns = columns;
-                        CurrentDataMatrixRows = rows;
-                        NextOperation = Operation.DataMatrix;
-                    }
-                    break;
-                case string s when s.StartsWith("^BQ"):
-                    {
-                        string[] parts = s[3..].Split(',');
-                        char orientation = parts[0].Length > 0 ? parts[0][0] : 'N';
-                        int model = 2;
-                        int moduleSize = 3;
-                        char correction = '\0';
-                        int mask = 7;
-                        bool valid = parts.Length <= 5 &&
-                            "NRIB".Contains(orientation) &&
-                            parts[0].Length <= 1;
-                        if (parts.Length > 1 && parts[1].Length > 0 &&
-                            (!int.TryParse(parts[1], out model) || model != 2))
-                        {
-                            valid = false;
-                        }
-                        if (parts.Length > 2 && parts[2].Length > 0 &&
-                            (!int.TryParse(parts[2], out moduleSize) || moduleSize is < 1 or > 10))
-                        {
-                            valid = false;
-                        }
-                        if (parts.Length > 3 && parts[3].Length > 0)
-                        {
-                            if (parts[3].Length != 1 || !"LMQH".Contains(parts[3][0]))
-                            {
-                                valid = false;
-                            }
-                            else
-                            {
-                                correction = parts[3][0];
-                            }
-                        }
-                        if (parts.Length > 4 && parts[4].Length > 0 &&
-                            (!int.TryParse(parts[4], out mask) || mask is < 0 or > 7))
-                        {
-                            valid = false;
-                        }
-
-                        if (!valid)
-                        {
-                            RecipeErrors.Add($"Invalid ^BQ command: {s}");
-                            break;
-                        }
-
-                        CurrentBarcodeOrientation = orientation;
-                        CurrentQRModuleSize = moduleSize;
-                        CurrentQRErrorCorrection = correction;
-                        CurrentQRMask = mask;
-                        NextOperation = Operation.QRCode;
-                    }
-                    break;
-                case string s when s.StartsWith("^BU"):
-                    {
-                        string[] parts = s[3..].Split(',');
-                        char orientation = parts[0].Length > 0 ? parts[0][0] : 'N';
-                        int height = 10;
-                        char printInterpretation = parts.Length > 2 && parts[2].Length > 0 ? parts[2][0] : 'Y';
-                        char interpretationAbove = parts.Length > 3 && parts[3].Length > 0 ? parts[3][0] : 'N';
-                        char printCheckDigit = parts.Length > 4 && parts[4].Length > 0 ? parts[4][0] : 'Y';
-
-                        if (!"NRIB".Contains(orientation) ||
-                            (parts.Length > 1 && parts[1].Length > 0 &&
-                             (!int.TryParse(parts[1], out height) || height <= 0 || height > 9999)) ||
-                            (parts[0].Length > 1) ||
-                            (parts.Length > 2 && parts[2].Length > 1) ||
-                            (parts.Length > 3 && parts[3].Length > 1) ||
-                            (parts.Length > 4 && parts[4].Length > 1) ||
-                            !"YN".Contains(printInterpretation) ||
-                            !"YN".Contains(interpretationAbove) ||
-                            !"YN".Contains(printCheckDigit) ||
-                            parts.Length > 5)
-                        {
-                            RecipeErrors.Add($"Invalid ^BU command: {s}");
-                            break;
-                        }
-
-                        CurrentBarcodeOrientation = orientation;
-                        CurrentBarcodeHeight = height;
-                        CurrentUPCPrintInterpretation = printInterpretation == 'Y';
-                        CurrentUPCInterpretationAbove = interpretationAbove == 'Y';
-                        CurrentUPCPrintCheckDigit = printCheckDigit == 'Y';
-                        NextOperation = Operation.UPCBarcode;
-                    }
-                    break;
-                case string s when s.StartsWith("^FO"):
-                    // Handle Field Origin command
-                    {
-                        string[] parts = s[3..].Split(',');
-                        if (parts.Length == 2 &&
-                            int.TryParse(parts[0], out int x) &&
-                            int.TryParse(parts[1], out int y))
-                        {
-                            CurrentFieldOriginX = x;
-                            CurrentFieldOriginY = y;
-                        }
-                        else
-                        {
-                            RecipeErrors.Add($"Invalid ^FO command: {s}");
-                        }
-                    }
-                    break;
-                case string s when s.StartsWith("^FB"):
-                    // Handle Field Block command
-                    {
-                        string[] parts = s[3..].Split(',');
-                        int blockWidth = 0, maxLines = 1, lineSpacing = 0, indent = 0;
-                        char justification = 'L';
-                        bool valid = parts.Length <= 5;
-                        if (parts.Length > 0 && parts[0].Length > 0 &&
-                            (!int.TryParse(parts[0], out blockWidth) || blockWidth < 0))
-                            valid = false;
-                        if (parts.Length > 1 && parts[1].Length > 0 &&
-                            (!int.TryParse(parts[1], out maxLines) || maxLines < 1))
-                            valid = false;
-                        if (parts.Length > 2 && parts[2].Length > 0 &&
-                            !int.TryParse(parts[2], out lineSpacing))
-                            valid = false;
-                        if (parts.Length > 3 && parts[3].Length > 0)
-                        {
-                            if (parts[3].Length == 1 && "LCRJ".Contains(parts[3][0]))
-                                justification = parts[3][0];
-                            else
-                                valid = false;
-                        }
-                        if (parts.Length > 4 && parts[4].Length > 0 &&
-                            (!int.TryParse(parts[4], out indent) || indent < 0))
-                            valid = false;
-                        if (!valid)
-                        {
-                            RecipeErrors.Add($"Invalid ^FB command: {s}");
-                            break;
-                        }
-                        CurrentFieldBlock = new FieldBlock(blockWidth, maxLines, lineSpacing, justification, indent);
-                    }
-                    break;
-                case string s when s.StartsWith("^FS"):
-                    // Handle Field Separator command
-                    CurrentFieldBlock = null;
-                    break;
-                case string s when s.StartsWith("^FX"):
-                    // Handle comment command
-                    break;
-                case string s when s.StartsWith("^GB"):
-                    // Handle Graphic Box command
-                    {
-                        string[] parts = s[3..].Split(',');
-                        if (parts.Length >= 3 &&
-                            int.TryParse(parts[0], out int width) &&
-                            int.TryParse(parts[1], out int height) &&
-                            int.TryParse(parts[2], out int borderWidth))
-                        {
-                            canvas.FillRect(CurrentFieldOriginX, CurrentFieldOriginY, width, borderWidth);
-                            canvas.FillRect(CurrentFieldOriginX, CurrentFieldOriginY, borderWidth, height);
-                            canvas.FillRect(CurrentFieldOriginX + width - borderWidth, CurrentFieldOriginY, borderWidth, height);
-                            canvas.FillRect(CurrentFieldOriginX, CurrentFieldOriginY + height - borderWidth, width, borderWidth);
-                        }
-                        else
-                        {
-                            RecipeErrors.Add($"Invalid ^GB command: {s}");
-                        }
-                    }
-                    break;
-                case string s when s.StartsWith("^GFA"):
-                    {
-                        string[] parts = s[5..].Split(',');
-
-                        if (parts.Length < 4)
-                        {
-                            RecipeErrors.Add("Invalid command ^GFA. Not enough parameters");
-                            break;
-                        }
-                        if (int.TryParse(parts[0],out int totalBytes)
-                            && int.TryParse(parts[1],out int bytesPerRow)
-                            && int.TryParse(parts[2],out int height) )
-
-                        {
-                            ApplyInlineGraphic(canvas, totalBytes, bytesPerRow, height, parts[3]);
-                        }
-                        else
-                        {
-                            RecipeErrors.Add($"Invalid command ^GFA,{parts[0]},{parts[1]},{parts[2]}");
-                        }
-
-                    }
-                    break;
-                case string s when s.StartsWith("^XZ"):
-                    // Handle End Format command
-                    break;
-                default:
-                    // Handle unknown commands or ignore
-                    break;
+                if (command.IsMatch(cmd, Settings))
+                {
+                    command.Execute(canvas, Settings, cmd);
+                }
             }
         }
 
-        private void DrawCode128(MonoBitmap canvas, string data)
+        internal void DrawFieldText(MonoBitmap canvas, string command, GlobalSettings settings)
+        {
+            string text = command[3..];
+            if (settings.CurrentFontHeight <= 0 || settings.CurrentFontWidth <= 0)
+            {
+                settings.RecipeErrors.Add($"Invalid font size for ^FD command: {command}");
+                return;
+            }
+
+            LocalFont? font = null;
+            if (settings.CurrentFont == "0")
+            {
+                if (!settings.Fonts.TryGetValue(settings.CurrentFont, out font))
+                {
+                    Stream? stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("ZPLRender.Font_0.json");
+                    if (stream == null)
+                    {
+                        throw new Exception("Embedded resource 'Font_0.json' not found. Ensure it is added to the project as an embedded resource.");
+                    }
+                    using var reader = new StreamReader(stream);
+                    string json = reader.ReadToEnd();
+                    font = System.Text.Json.JsonSerializer.Deserialize<LocalFont>(json);
+                    if (font != null)
+                    {
+                        settings.Fonts[settings.CurrentFont] = font;
+                    }
+                }
+            }
+
+            if (font != null)
+            {
+                DrawText(canvas, text, font, settings.CurrentFieldOriginX, settings.CurrentFieldOriginY,
+                    settings.CurrentFontWidth, settings.CurrentFontHeight, settings.CurrentFontOrientation,
+                    settings.CurrentFieldBlock);
+            }
+        }
+
+        internal void DrawCode128(MonoBitmap canvas, string data)
         {
             int[] codewords = Code128Barcode.Encode(data);
             int moduleWidth = 2;
@@ -657,7 +180,7 @@ namespace ZPLRender
             }
         }
 
-        private void DrawUPCA(MonoBitmap canvas, string data)
+        internal void DrawUPCA(MonoBitmap canvas, string data)
         {
             string pattern = UpcABarcode.Encode(data);
             string digits = data.Length == 11
@@ -723,7 +246,7 @@ namespace ZPLRender
             canvas.Add(barcode, CurrentFieldOriginX, CurrentFieldOriginY);
         }
 
-        private void DrawEAN13(MonoBitmap canvas, string data)
+        internal void DrawEAN13(MonoBitmap canvas, string data)
         {
             string pattern = EAN13Barcode.Encode(data, out string digits);
             const int moduleWidth = 2;
@@ -785,7 +308,7 @@ namespace ZPLRender
             canvas.Add(barcode, CurrentFieldOriginX, CurrentFieldOriginY);
         }
 
-        private void DrawInterleaved2of5(MonoBitmap canvas, string data)
+        internal void DrawInterleaved2of5(MonoBitmap canvas, string data)
         {
             string pattern = Interleaved2of5Barcode.Encode(data, CurrentInterleaved2of5AddCheckDigit,
                 out string digits);
@@ -846,14 +369,14 @@ namespace ZPLRender
             canvas.Add(barcode, CurrentFieldOriginX, CurrentFieldOriginY);
         }
 
-        private void DrawDataMatrix(MonoBitmap canvas, string data)
+        internal void DrawDataMatrix(MonoBitmap canvas, string data)
         {
             DataMatrixBarcode.Draw(canvas, data, CurrentDataMatrixModuleSize,
                 CurrentDataMatrixColumns, CurrentDataMatrixRows, CurrentFieldOriginX, CurrentFieldOriginY,
                 CurrentBarcodeOrientation);
         }
 
-        private void DrawQRCode(MonoBitmap canvas, string data)
+        internal void DrawQRCode(MonoBitmap canvas, string data)
         {
             QRCode.Draw(canvas, data, CurrentQRModuleSize, CurrentBarcodeOrientation,
                 CurrentQRErrorCorrection, CurrentQRMask, CurrentFieldOriginX, CurrentFieldOriginY);
@@ -919,7 +442,7 @@ namespace ZPLRender
             return digits;
         }
 
-        private void ApplyInlineGraphic(MonoBitmap canvas, int totalBytes, int bytesPerRow, int height, string chars)
+        internal void ApplyInlineGraphic(MonoBitmap canvas, int totalBytes, int bytesPerRow, int height, string chars)
         {
             int width = bytesPerRow * 8; // may be wider than original image, but padded with 0 on the right.
             MonoBitmap image = new(width, height);
