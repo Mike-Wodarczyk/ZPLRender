@@ -1,0 +1,47 @@
+using MonochromeBitmap;
+
+namespace ZPLRender
+{
+    internal sealed class GlobalSettings
+    {
+        internal ZPL2Bitmap Renderer { get; set; } = null!;
+
+        internal sealed record FieldBlock(int Width, int MaxLines, int LineSpacing, char Justification, int HangingIndent);
+
+        internal int CurrentFieldOriginX;
+        internal int CurrentFieldOriginY;
+        internal int CurrentFontHeight;
+        internal int CurrentFontWidth;
+        internal string CurrentFont = "0";
+        internal char CurrentFontOrientation = 'N';
+        internal readonly Dictionary<string, LocalFont> Fonts = [];
+        internal FieldBlock? CurrentFieldBlock;
+        internal string Operation = "";
+        internal readonly List<string> RecipeErrors = [];
+        internal char CurrentBarcodeOrientation = 'N';
+        internal int CurrentBarcodeHeight = 10;
+        internal bool CurrentUPCPrintInterpretation = true;
+        internal bool CurrentUPCInterpretationAbove;
+        internal bool CurrentUPCPrintCheckDigit = true;
+        internal bool CurrentEAN13PrintInterpretation = true;
+        internal bool CurrentEAN13InterpretationAbove;
+        internal bool CurrentInterleaved2of5PrintInterpretation = true;
+        internal bool CurrentInterleaved2of5InterpretationAbove;
+        internal bool CurrentInterleaved2of5AddCheckDigit;
+        internal int CurrentInterleaved2of5NarrowWidth = 2;
+        internal double CurrentInterleaved2of5WideRatio = 3;
+        internal int CurrentInterleaved2of5DefaultHeight = 10;
+        internal int CurrentDataMatrixModuleSize = 10;
+        internal int CurrentDataMatrixColumns;
+        internal int CurrentDataMatrixRows;
+        internal int CurrentQRModuleSize = 3;
+        internal char CurrentQRErrorCorrection;
+        internal int CurrentQRMask = 7;
+    }
+
+    internal interface IZPLCommand
+    {
+        bool IsMatch(string command, GlobalSettings settings);
+        void Execute(MonoBitmap bitmap, GlobalSettings settings, string command);
+    }
+}
