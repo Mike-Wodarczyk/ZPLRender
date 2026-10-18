@@ -12,6 +12,7 @@ namespace ZPLRender
         internal int CurrentFieldOriginY;
         internal char CurrentCommandPrefix = '^';
         internal char CurrentControlPrefix = '~';
+        internal char CurrentDelimiter = ',';
         internal int CurrentFontHeight;
         internal int CurrentFontWidth;
         internal string CurrentFont = "0";
@@ -41,6 +42,9 @@ namespace ZPLRender
         internal int CurrentQRModuleSize = 3;
         internal char CurrentQRErrorCorrection;
         internal int CurrentQRMask = 7;
+
+        internal string[] SplitParameters(string command, int startIndex) =>
+            command[startIndex..].Split(CurrentDelimiter);
     }
 
     internal interface IZPLCommand

@@ -9,7 +9,7 @@ internal sealed class ChangeFontDefaultsCommand : ZPLCommandBase
 
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
-        string[] parts = command[3..].Split(',');
+        string[] parts = settings.SplitParameters(command, 3);
         int fontHeight = 9;
         int fontWidth = 5;
         if (parts.Length is < 1 or > 3 || parts[0].Length != 1 ||

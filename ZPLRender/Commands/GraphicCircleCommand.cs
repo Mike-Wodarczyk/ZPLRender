@@ -9,7 +9,7 @@ internal sealed class GraphicCircleCommand : ZPLCommandBase
 
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
-        if (!GraphicCommandDrawing.TryParseCircle(command, out int diameter, out int thickness, out char color))
+        if (!GraphicCommandDrawing.TryParseCircle(command, settings, out int diameter, out int thickness, out char color))
         {
             settings.RecipeErrors.Add($"Invalid ^GC command: {command}");
             return;

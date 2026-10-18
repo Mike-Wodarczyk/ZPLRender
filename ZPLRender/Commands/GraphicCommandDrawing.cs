@@ -49,13 +49,14 @@ internal static class GraphicCommandDrawing
 
     internal static bool TryParseCircle(
         string command,
+        GlobalSettings settings,
         out int diameter,
         out int thickness,
         out char color)
     {
         diameter = thickness = 0;
         color = 'B';
-        string[] parts = command[3..].Split(',');
+        string[] parts = settings.SplitParameters(command, 3);
         if (parts.Length is < 1 or > 3 ||
             !int.TryParse(parts[0], out diameter) ||
             diameter <= 0)
@@ -85,6 +86,7 @@ internal static class GraphicCommandDrawing
 
     internal static bool TryParseShape(
         string command,
+        GlobalSettings settings,
         out int width,
         out int height,
         out int thickness,
@@ -92,7 +94,7 @@ internal static class GraphicCommandDrawing
     {
         width = height = thickness = 0;
         color = 'B';
-        string[] parts = command[3..].Split(',');
+        string[] parts = settings.SplitParameters(command, 3);
         if (parts.Length is < 2 or > 4 ||
             !int.TryParse(parts[0], out width) ||
             width <= 0 ||

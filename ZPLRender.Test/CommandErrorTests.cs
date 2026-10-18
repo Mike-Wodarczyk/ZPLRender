@@ -8,6 +8,7 @@ namespace ZPLRender.Test
         [DataRow("^A0X,1,1", "Invalid ^A0 command: ^A0X,1,1")]
         [DataRow("^A0N,abc", "Invalid ^A0 command: ^A0N,abc")]
         [DataRow("^FO1", "Invalid ^FO command: ^FO1")]
+        [DataRow("^CDab", "Invalid ^CD command: ^CDab")]
         [DataRow("^GB1,1", "Invalid ^GB command: ^GB1,1")]
         [DataRow("^GFA,1,1,1", "Invalid command ^GFA. Not enough parameters")]
         [DataRow("^GFA,x,1,1,00", "Invalid command ^GFA,x,1,1")]

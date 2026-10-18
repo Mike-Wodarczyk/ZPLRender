@@ -9,7 +9,7 @@ internal sealed class GraphicDiagonalCommand : ZPLCommandBase
 
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
-        if (!GraphicCommandDrawing.TryParseShape(command, out int width, out int height, out int thickness, out char color))
+        if (!GraphicCommandDrawing.TryParseShape(command, settings, out int width, out int height, out int thickness, out char color))
         {
             settings.RecipeErrors.Add($"Invalid ^GD command: {command}");
             return;

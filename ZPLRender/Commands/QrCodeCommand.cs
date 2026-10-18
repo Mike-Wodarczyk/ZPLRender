@@ -8,7 +8,7 @@ internal sealed class QrCodeCommand : ZPLCommandBase
 
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
-        string[] parts = command[3..].Split(',');
+        string[] parts = settings.SplitParameters(command, 3);
         char orientation = parts[0].Length > 0 ? parts[0][0] : settings.CurrentFieldOrientation;
         int model = 2;
         int moduleSize = 3;

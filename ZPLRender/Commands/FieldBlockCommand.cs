@@ -8,7 +8,7 @@ internal sealed class FieldBlockCommand : ZPLCommandBase
 
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
-        string[] parts = command[3..].Split(',');
+        string[] parts = settings.SplitParameters(command, 3);
         int blockWidth = 0, maxLines = 1, lineSpacing = 0, indent = 0;
         char justification = 'L';
         bool valid = parts.Length <= 5;

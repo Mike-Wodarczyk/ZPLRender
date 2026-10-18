@@ -9,7 +9,7 @@ internal sealed class FontCommand : ZPLCommandBase
 
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
-        string[] parts = command[2..].Split(',');
+        string[] parts = settings.SplitParameters(command, 2);
         if (parts.Length > 0 && parts[0].Length > 2)
         {
             settings.RecipeErrors.Add($"Invalid ^A0 command: {command}");

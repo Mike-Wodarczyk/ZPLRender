@@ -8,7 +8,7 @@ internal sealed class InlineGraphicCommand : ZPLCommandBase
 
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
-        string[] parts = command[5..].Split(',');
+        string[] parts = settings.SplitParameters(command, 5);
         if (parts.Length < 4)
         {
             settings.RecipeErrors.Add("Invalid command ^GFA. Not enough parameters");

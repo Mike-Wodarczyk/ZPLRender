@@ -9,7 +9,7 @@ internal sealed class GraphicEllipseCommand : ZPLCommandBase
 
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
-        if (!GraphicCommandDrawing.TryParseShape(command, out int width, out int height, out int thickness, out char color))
+        if (!GraphicCommandDrawing.TryParseShape(command, settings, out int width, out int height, out int thickness, out char color))
         {
             settings.RecipeErrors.Add($"Invalid ^GE command: {command}");
             return;
