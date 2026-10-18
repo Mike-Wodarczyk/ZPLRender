@@ -18,6 +18,7 @@ namespace ZPLRender
         internal string CurrentFont = "0";
         internal char CurrentFieldOrientation = 'N';
         internal bool CurrentFieldReverse;
+        internal char? CurrentFieldHexIndicator;
         internal char CurrentFontOrientation = 'N';
         internal readonly Dictionary<string, LocalFont> Fonts = [];
         internal FieldBlock? CurrentFieldBlock;

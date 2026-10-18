@@ -122,6 +122,13 @@ namespace ZPLRender
 
         private void ProcessCommand(string cmd, MonoBitmap canvas)
         {
+            if (cmd.StartsWith("^FD", StringComparison.Ordinal) &&
+                Settings.CurrentFieldHexIndicator is char indicator)
+            {
+                cmd = DecodeFieldData(cmd, indicator);
+                Settings.CurrentFieldHexIndicator = null;
+            }
+
             foreach (IZPLCommand command in Commands)
             {
                 if (command.IsMatch(cmd, Settings))
@@ -130,6 +137,36 @@ namespace ZPLRender
                 }
             }
         }
+
+        private static string DecodeFieldData(string command, char indicator)
+        {
+            StringBuilder decoded = new(command.Length);
+            decoded.Append(command, 0, 3);
+            for (int i = 3; i < command.Length; i++)
+            {
+                int high = i + 2 < command.Length ? HexValue(command[i + 1]) : -1;
+                int low = i + 2 < command.Length ? HexValue(command[i + 2]) : -1;
+                if (command[i] == indicator && high >= 0 && low >= 0)
+                {
+                    decoded.Append((char)(high * 16 + low));
+                    i += 2;
+                }
+                else
+                {
+                    decoded.Append(command[i]);
+                }
+            }
+
+            return decoded.ToString();
+        }
+
+        private static int HexValue(char value) => value switch
+        {
+            >= '0' and <= '9' => value - '0',
+            >= 'A' and <= 'F' => value - 'A' + 10,
+            >= 'a' and <= 'f' => value - 'a' + 10,
+            _ => -1
+        };
 
         internal void DrawFieldText(MonoBitmap canvas, string command, GlobalSettings settings)
         {
