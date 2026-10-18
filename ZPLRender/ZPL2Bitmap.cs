@@ -22,6 +22,7 @@ namespace ZPLRender
             Text,
             Barcode,
             UPCBarcode,
+            EAN13Barcode,
             DataMatrix,
             QRCode
         }
@@ -34,6 +35,8 @@ namespace ZPLRender
         bool CurrentUPCPrintInterpretation = true;
         bool CurrentUPCInterpretationAbove;
         bool CurrentUPCPrintCheckDigit = true;
+        bool CurrentEAN13PrintInterpretation = true;
+        bool CurrentEAN13InterpretationAbove;
         int CurrentDataMatrixModuleSize = 10;
         int CurrentDataMatrixColumns;
         int CurrentDataMatrixRows;
@@ -170,6 +173,17 @@ namespace ZPLRender
                                 RecipeErrors.Add($"Invalid ^FD barcode data: {e.Message}");
                             }
                         }
+                        else if (NextOperation == Operation.EAN13Barcode)
+                        {
+                            try
+                            {
+                                DrawEAN13(canvas, text);
+                            }
+                            catch (ArgumentException e)
+                            {
+                                RecipeErrors.Add($"Invalid ^FD barcode data: {e.Message}");
+                            }
+                        }
                         else if (NextOperation == Operation.DataMatrix)
                         {
                             try
@@ -230,6 +244,35 @@ namespace ZPLRender
                                 DrawText(canvas, text, font, CurrentFieldOriginX, CurrentFieldOriginY, CurrentFontWidth, CurrentFontHeight, CurrentFontOrientation);
                             }
                         }
+                    }
+                    break;
+                case string s when s.StartsWith("^BE"):
+                    {
+                        string[] parts = s[3..].Split(',');
+                        char orientation = parts[0].Length > 0 ? parts[0][0] : 'N';
+                        int height = 10;
+                        char printInterpretation = parts.Length > 2 && parts[2].Length > 0 ? parts[2][0] : 'Y';
+                        char interpretationAbove = parts.Length > 3 && parts[3].Length > 0 ? parts[3][0] : 'N';
+
+                        if (!"NRIB".Contains(orientation) ||
+                            (parts.Length > 1 && parts[1].Length > 0 &&
+                             (!int.TryParse(parts[1], out height) || height <= 0 || height > 32000)) ||
+                            parts[0].Length > 1 ||
+                            (parts.Length > 2 && parts[2].Length > 1) ||
+                            (parts.Length > 3 && parts[3].Length > 1) ||
+                            !"YN".Contains(printInterpretation) ||
+                            !"YN".Contains(interpretationAbove) ||
+                            parts.Length > 4)
+                        {
+                            RecipeErrors.Add($"Invalid ^BE command: {s}");
+                            break;
+                        }
+
+                        CurrentBarcodeOrientation = orientation;
+                        CurrentBarcodeHeight = height;
+                        CurrentEAN13PrintInterpretation = printInterpretation == 'Y';
+                        CurrentEAN13InterpretationAbove = interpretationAbove == 'Y';
+                        NextOperation = Operation.EAN13Barcode;
                     }
                     break;
                 case string s when s.StartsWith("^BC"):
@@ -552,6 +595,68 @@ namespace ZPLRender
                     DigitGlyph glyph = Zebra0Digits.Value[digit];
                     barcode.Add(glyph.Bitmap, textX + glyph.XOffset, textY + glyph.YOffset);
                     textX += glyph.Width + 1;
+                }
+            }
+
+            barcode = CurrentBarcodeOrientation switch
+            {
+                'R' => barcode.Rotate(90),
+                'I' => barcode.Rotate(180),
+                'B' => barcode.Rotate(270),
+                _ => barcode
+            };
+
+            canvas.Add(barcode, CurrentFieldOriginX, CurrentFieldOriginY);
+        }
+
+        private void DrawEAN13(MonoBitmap canvas, string data)
+        {
+            string pattern = EAN13Barcode.Encode(data, out string digits);
+            const int moduleWidth = 2;
+            const int guardExtension = 5;
+            const int quietZoneModules = 9;
+            const int textGap = 2;
+            int barcodeWidth = (pattern.Length + quietZoneModules * 2) * moduleWidth;
+            int barTop = CurrentEAN13PrintInterpretation && CurrentEAN13InterpretationAbove
+                ? Zebra0Digits.Value['0'].Height + textGap
+                : 0;
+            int barHeight = CurrentBarcodeHeight + guardExtension * moduleWidth;
+            int textHeight = CurrentEAN13PrintInterpretation
+                ? digits.Max(digit => Zebra0Digits.Value[digit].YOffset + Zebra0Digits.Value[digit].Height)
+                : 0;
+            int imageHeight = barTop + barHeight;
+            if (CurrentEAN13PrintInterpretation && !CurrentEAN13InterpretationAbove)
+            {
+                imageHeight += textGap + textHeight;
+            }
+
+            MonoBitmap barcode = new(barcodeWidth, imageHeight);
+            for (int module = 0; module < pattern.Length; module++)
+            {
+                if (pattern[module] != '1')
+                {
+                    continue;
+                }
+
+                bool guard = module < 3 || module is >= 45 and < 50 || module >= 92;
+                int height = CurrentBarcodeHeight + (guard ? guardExtension * moduleWidth : 0);
+                barcode.FillRect((module + quietZoneModules) * moduleWidth, barTop, moduleWidth, height);
+            }
+
+            if (CurrentEAN13PrintInterpretation)
+            {
+                int textY = CurrentEAN13InterpretationAbove ? 0 : barTop + barHeight + textGap;
+                for (int i = 0; i < digits.Length; i++)
+                {
+                    int centerX = i switch
+                    {
+                        0 => 4 * moduleWidth,
+                        <= 6 => (quietZoneModules + 6 + (i - 1) * 7) * moduleWidth,
+                        _ => (quietZoneModules + 52 + (i - 7) * 7) * moduleWidth
+                    };
+                    DigitGlyph glyph = Zebra0Digits.Value[digits[i]];
+                    int textX = centerX - glyph.Width / 2;
+                    barcode.Add(glyph.Bitmap, textX + glyph.XOffset, textY + glyph.YOffset);
                 }
             }
 
