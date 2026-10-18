@@ -16,6 +16,10 @@ namespace ZPLRender
 
         readonly Dictionary<string, LocalFont> Fonts = []; 
 
+        private sealed record FieldBlock(int Width, int MaxLines, int LineSpacing, char Justification, int HangingIndent);
+
+        FieldBlock? CurrentFieldBlock;
+
         private enum Operation
         {
             None,
@@ -241,7 +245,7 @@ namespace ZPLRender
 
                             if (font != null)
                             {
-                                DrawText(canvas, text, font, CurrentFieldOriginX, CurrentFieldOriginY, CurrentFontWidth, CurrentFontHeight, CurrentFontOrientation);
+                                DrawText(canvas, text, font, CurrentFieldOriginX, CurrentFieldOriginY, CurrentFontWidth, CurrentFontHeight, CurrentFontOrientation, CurrentFieldBlock);
                             }
                         }
                     }
@@ -442,8 +446,43 @@ namespace ZPLRender
                         }
                     }
                     break;
+                case string s when s.StartsWith("^FB"):
+                    // Handle Field Block command
+                    {
+                        string[] parts = s[3..].Split(',');
+                        int blockWidth = 0, maxLines = 1, lineSpacing = 0, indent = 0;
+                        char justification = 'L';
+                        bool valid = parts.Length <= 5;
+                        if (parts.Length > 0 && parts[0].Length > 0 &&
+                            (!int.TryParse(parts[0], out blockWidth) || blockWidth < 0))
+                            valid = false;
+                        if (parts.Length > 1 && parts[1].Length > 0 &&
+                            (!int.TryParse(parts[1], out maxLines) || maxLines < 1))
+                            valid = false;
+                        if (parts.Length > 2 && parts[2].Length > 0 &&
+                            !int.TryParse(parts[2], out lineSpacing))
+                            valid = false;
+                        if (parts.Length > 3 && parts[3].Length > 0)
+                        {
+                            if (parts[3].Length == 1 && "LCRJ".Contains(parts[3][0]))
+                                justification = parts[3][0];
+                            else
+                                valid = false;
+                        }
+                        if (parts.Length > 4 && parts[4].Length > 0 &&
+                            (!int.TryParse(parts[4], out indent) || indent < 0))
+                            valid = false;
+                        if (!valid)
+                        {
+                            RecipeErrors.Add($"Invalid ^FB command: {s}");
+                            break;
+                        }
+                        CurrentFieldBlock = new FieldBlock(blockWidth, maxLines, lineSpacing, justification, indent);
+                    }
+                    break;
                 case string s when s.StartsWith("^FS"):
                     // Handle Field Separator command
+                    CurrentFieldBlock = null;
                     break;
                 case string s when s.StartsWith("^FX"):
                     // Handle comment command
@@ -804,25 +843,108 @@ namespace ZPLRender
                 };
         }
 
-        private static void DrawText(MonoBitmap canvas, string text, LocalFont font, int currentFieldOriginX, int currentFieldOriginY, int currentFontWidth, int currentFontHeight, char currentFontOrientation)
+        private static void DrawText(MonoBitmap canvas, string text, LocalFont font, int currentFieldOriginX, int currentFieldOriginY, int currentFontWidth, int currentFontHeight, char currentFontOrientation, FieldBlock? block = null)
         {
-            int stepDistanceX = currentFontWidth > 0 ? currentFontWidth  + 1: font.Width + 1;
-            int stepDistanceY = 0;
-            int positionX = currentFieldOriginX;
-            int positionY = currentFieldOriginY;
-            for (int i=0; i<text.Length; i++) 
+            int stepDistanceX = currentFontWidth > 0 ? currentFontWidth + 1 : font.Width + 1;
+            if (block == null || block.Width <= 0)
             {
-                string c = text.Substring(i, 1);
-                MonoBitmap monoBitmap = font.GetRenderedChar(c);
-                if (currentFontHeight != font.Height || currentFontWidth != font.Width)
-                {
-                    monoBitmap = monoBitmap.Scale(currentFontWidth, currentFontHeight);
-                }
+                DrawLine(canvas, text, font, currentFieldOriginX, currentFieldOriginY, currentFontWidth, currentFontHeight, stepDistanceX, 0);
+                return;
+            }
 
-                canvas.Add(monoBitmap, positionX, positionY);
+            int lineHeight = (currentFontHeight > 0 ? currentFontHeight : font.Height) + block.LineSpacing;
+            List<(string Text, bool Justifiable)> lines = WrapText(text, block, stepDistanceX);
+            for (int lineIndex = 0; lineIndex < lines.Count && lineIndex < block.MaxLines; lineIndex++)
+            {
+                string line = lines[lineIndex].Text;
+                int indent = lineIndex > 0 ? block.HangingIndent : 0;
+                int available = block.Width - indent;
+                int lineWidth = line.Length * stepDistanceX;
+                int x = currentFieldOriginX + indent;
+                int extraPerGap = 0, remainder = 0;
+                switch (block.Justification)
+                {
+                    case 'C':
+                        x += Math.Max(0, (available - lineWidth) / 2);
+                        break;
+                    case 'R':
+                        x += Math.Max(0, available - lineWidth);
+                        break;
+                    case 'J' when lines[lineIndex].Justifiable:
+                        int gaps = line.Count(ch => ch == ' ');
+                        if (gaps > 0 && available > lineWidth)
+                        {
+                            extraPerGap = (available - lineWidth) / gaps;
+                            remainder = (available - lineWidth) % gaps;
+                        }
+                        break;
+                }
+                int y = currentFieldOriginY + lineIndex * lineHeight;
+                DrawLine(canvas, line, font, x, y, currentFontWidth, currentFontHeight, stepDistanceX, 0, extraPerGap, remainder);
+            }
+        }
+
+        private static void DrawLine(MonoBitmap canvas, string text, LocalFont font, int x, int y, int currentFontWidth, int currentFontHeight, int stepDistanceX, int stepDistanceY, int extraPerGap = 0, int remainder = 0)
+        {
+            int positionX = x;
+            int positionY = y;
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (text[i] == ' ' && (extraPerGap > 0 || remainder > 0))
+                {
+                    positionX += extraPerGap + (remainder > 0 ? 1 : 0);
+                    if (remainder > 0) remainder--;
+                }
+                if (text[i] != ' ' || font.Chars.ContainsKey(" "))
+                {
+                    MonoBitmap monoBitmap = font.GetRenderedChar(text.Substring(i, 1));
+                    if (currentFontHeight != font.Height || currentFontWidth != font.Width)
+                    {
+                        monoBitmap = monoBitmap.Scale(currentFontWidth, currentFontHeight);
+                    }
+                    canvas.Add(monoBitmap, positionX, positionY);
+                }
                 positionX += stepDistanceX;
                 positionY += stepDistanceY;
             }
+        }
+
+        private static List<(string Text, bool Justifiable)> WrapText(string text, FieldBlock block, int step)
+        {
+            List<(string, bool)> lines = [];
+            string[] paragraphs = text.Replace("\\&", "\n").Split('\n');
+            foreach (string paragraph in paragraphs)
+            {
+                StringBuilder line = new();
+                bool any = false;
+                void Flush(bool justifiable)
+                {
+                    lines.Add((line.ToString().TrimEnd(), justifiable));
+                    line.Clear();
+                    any = true;
+                }
+                int Capacity() => Math.Max(1, (block.Width - (lines.Count > 0 ? block.HangingIndent : 0)) / step);
+                foreach (string word in paragraph.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string w = word;
+                    int needed = line.Length == 0 ? w.Length : line.Length + 1 + w.Length;
+                    if (needed > Capacity() && line.Length > 0)
+                    {
+                        Flush(true);
+                    }
+                    while (w.Length > Capacity())
+                    {
+                        int cap = Capacity();
+                        line.Append(w, 0, cap);
+                        w = w[cap..];
+                        Flush(false);
+                    }
+                    if (line.Length > 0) line.Append(' ');
+                    line.Append(w);
+                }
+                if (line.Length > 0 || !any) Flush(false);
+            }
+            return lines;
         }
     }
 }
