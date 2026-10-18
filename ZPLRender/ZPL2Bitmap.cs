@@ -63,6 +63,9 @@ namespace ZPLRender
             while (recipeCharPos < zpl.Length)
             {
                 char currentChar = zpl[recipeCharPos];
+                bool isTildeCommand = currentChar == '~' &&
+                    zpl.AsSpan(recipeCharPos).StartsWith("~CF", StringComparison.Ordinal) &&
+                    !currentCommand.ToString().StartsWith("^FD", StringComparison.Ordinal);
                 int commandLength = currentCommand.Length;
                 while (commandLength > 0 && char.IsWhiteSpace(currentCommand[commandLength - 1]))
                 {
@@ -75,7 +78,8 @@ namespace ZPLRender
                     currentChar == currentCommand[3];
                 if (currentChar == Settings.CurrentCommandPrefix ||
                     currentChar == Settings.CurrentControlPrefix ||
-                    isNewPrefix)
+                    isNewPrefix ||
+                    isTildeCommand)
                 {
                     if (currentCommand.Length > 0)
                     {
@@ -88,7 +92,7 @@ namespace ZPLRender
                         currentCommand.Clear();
                     }
 
-                    currentCommand.Append('^');
+                    currentCommand.Append(isTildeCommand ? '~' : '^');
                     recipeCharPos++;
                     continue;
                 }
