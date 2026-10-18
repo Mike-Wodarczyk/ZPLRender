@@ -402,6 +402,9 @@ namespace ZPLRender
                 case string s when s.StartsWith("^FS"):
                     // Handle Field Separator command
                     break;
+                case string s when s.StartsWith("^FX"):
+                    // Handle comment command
+                    break;
                 case string s when s.StartsWith("^GB"):
                     // Handle Graphic Box command
                     {

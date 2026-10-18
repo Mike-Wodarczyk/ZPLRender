@@ -20,5 +20,16 @@ namespace ZPLRender.Test
             Assert.IsTrue(renderer.AnyErrors);
             CollectionAssert.Contains(renderer.Errors.ToArray(), expectedError);
         }
+
+        [TestMethod]
+        public void FxCommentIsIgnoredUntilNextCommand()
+        {
+            ZPL2Bitmap renderer = new();
+
+            var bitmap = renderer.Render("^XA^FX not a command ^FO2,2^GB3,3,1^XZ", 10, 10);
+
+            Assert.IsFalse(renderer.AnyErrors, string.Join(',', renderer.Errors));
+            Assert.IsTrue(bitmap.GetPixelBool(2, 2));
+        }
     }
 }
