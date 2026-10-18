@@ -9,7 +9,7 @@ internal sealed class DataMatrixCommand : ZPLCommandBase
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
         string[] parts = command[3..].Split(',');
-        char orientation = parts[0].Length > 0 ? parts[0][0] : 'N';
+        char orientation = parts[0].Length > 0 ? parts[0][0] : settings.CurrentFieldOrientation;
         int moduleSize = 10;
         int quality = 200;
         int columns = 0;

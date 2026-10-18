@@ -14,6 +14,10 @@ internal sealed class GraphicBoxCommand : ZPLCommandBase
             int.TryParse(parts[1], out int height) &&
             int.TryParse(parts[2], out int borderWidth))
         {
+            if (settings.CurrentFieldOrientation is 'R' or 'B')
+            {
+                (width, height) = (height, width);
+            }
             bitmap.FillRect(settings.CurrentFieldOriginX, settings.CurrentFieldOriginY, width, borderWidth);
             bitmap.FillRect(settings.CurrentFieldOriginX, settings.CurrentFieldOriginY, borderWidth, height);
             bitmap.FillRect(settings.CurrentFieldOriginX + width - borderWidth, settings.CurrentFieldOriginY, borderWidth, height);

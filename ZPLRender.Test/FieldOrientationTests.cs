@@ -1,0 +1,73 @@
+using MonochromeBitmap;
+
+namespace ZPLRender.Test;
+
+[TestClass]
+public sealed class FieldOrientationTests
+{
+    private static MonoBitmap Render(string zpl) => new ZPL2Bitmap().Render(zpl, 120, 80);
+
+    private static void AssertSame(MonoBitmap expected, MonoBitmap actual)
+    {
+        for (int y = 0; y < expected.Height; y++)
+            for (int x = 0; x < expected.Width; x++)
+                Assert.AreEqual(expected[x, y], actual[x, y], $"Pixel {x},{y}");
+    }
+
+    [TestMethod]
+    public void FieldOrientationSetsDefaultTextOrientationUntilChanged()
+    {
+        var fieldDefaults = Render("^XA^FWR^FO5,5^A0,10,6^FDAB^FS^FWN^FO40,5^A0,10,6^FDAB^FS^XZ");
+        var explicitOrientations = Render("^XA^FO5,5^A0R,10,6^FDAB^FS^FO40,5^A0N,10,6^FDAB^FS^XZ");
+
+        AssertSame(explicitOrientations, fieldDefaults);
+    }
+
+    [TestMethod]
+    public void ExplicitFieldOrientationOverridesFieldDefault()
+    {
+        var fieldDefault = Render("^XA^FWR^FO5,5^A0N,10,6^FDAB^FS^XZ");
+        var explicitNormal = Render("^XA^FO5,5^A0N,10,6^FDAB^FS^XZ");
+
+        AssertSame(explicitNormal, fieldDefault);
+    }
+
+    [TestMethod]
+    public void FieldOrientationIsDefaultForBarcodeCommands()
+    {
+        var fieldDefault = Render("^XA^FWB^FO5,5^BC,,N,N^FD123^FS^XZ");
+        var explicitOrientation = Render("^XA^FO5,5^BCB,10,N,N^FD123^FS^XZ");
+
+        AssertSame(explicitOrientation, fieldDefault);
+    }
+
+    [TestMethod]
+    public void FieldOrientationRotatesGraphicFields()
+    {
+        var fieldDefault = Render("^XA^FWB^FO5,5^GB20,10,2^FS^XZ");
+        var explicitOrientation = Render("^XA^FO5,5^GB10,20,2^FS^XZ");
+
+        AssertSame(explicitOrientation, fieldDefault);
+    }
+
+    [TestMethod]
+    public void FieldOrientationRotatesInlineGraphics()
+    {
+        var result = Render("^XA^FWB^FO5,5^GFA,2,1,2,1020^FS^XZ");
+        MonoBitmap expected = new(120, 80);
+        expected.SetPixel(5, 12);
+        expected.SetPixel(6, 11);
+
+        AssertSame(expected, result);
+    }
+
+    [TestMethod]
+    public void InvalidFieldOrientationIsReported()
+    {
+        ZPL2Bitmap renderer = new();
+
+        renderer.Render("^XA^FWX^XZ", 20, 20);
+
+        Assert.IsTrue(renderer.AnyErrors);
+    }
+}
