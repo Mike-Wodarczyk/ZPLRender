@@ -63,7 +63,10 @@ namespace ZPLRender
             while (recipeCharPos < zpl.Length)
             {
                 char currentChar = zpl[recipeCharPos];
-                if (currentChar == '^')
+                bool isTildeCommand = currentChar == '~' &&
+                    zpl.AsSpan(recipeCharPos).StartsWith("~CF", StringComparison.Ordinal) &&
+                    !currentCommand.ToString().StartsWith("^FD", StringComparison.Ordinal);
+                if (currentChar == '^' || isTildeCommand)
                 {
                     if (currentCommand.Length > 0)
                     {
