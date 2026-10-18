@@ -17,6 +17,7 @@ internal sealed class FontCommand : ZPLCommandBase
         }
 
         settings.CurrentFont = parts[0][..1];
+        settings.CurrentFontOrientation = settings.CurrentFieldOrientation;
         if (parts[0].Length >= 2)
         {
             char orientation = parts[0][1];

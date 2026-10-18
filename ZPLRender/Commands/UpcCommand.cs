@@ -9,7 +9,7 @@ internal sealed class UpcCommand : ZPLCommandBase
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
         string[] parts = command[3..].Split(',');
-        char orientation = parts[0].Length > 0 ? parts[0][0] : 'N';
+        char orientation = parts[0].Length > 0 ? parts[0][0] : settings.CurrentFieldOrientation;
         int height = 10;
         char printInterpretation = parts.Length > 2 && parts[2].Length > 0 ? parts[2][0] : 'Y';
         char interpretationAbove = parts.Length > 3 && parts[3].Length > 0 ? parts[3][0] : 'N';

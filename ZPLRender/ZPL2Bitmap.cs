@@ -463,6 +463,13 @@ namespace ZPLRender
                     }                    
                 }
             }
+            image = Settings.CurrentFieldOrientation switch
+            {
+                'R' => image.Rotate(90),
+                'I' => image.Rotate(180),
+                'B' => image.Rotate(270),
+                _ => image
+            };
             canvas.Add(image, CurrentFieldOriginX, CurrentFieldOriginY);
         }
 
@@ -505,13 +512,17 @@ namespace ZPLRender
         private static void DrawText(MonoBitmap canvas, string text, LocalFont font, int currentFieldOriginX, int currentFieldOriginY, int currentFontWidth, int currentFontHeight, char currentFontOrientation, FieldBlock? block = null)
         {
             int stepDistanceX = currentFontWidth > 0 ? currentFontWidth + 1 : font.Width + 1;
+            int textHeight = currentFontHeight > 0 ? currentFontHeight : font.Height;
             if (block == null || block.Width <= 0)
             {
-                DrawLine(canvas, text, font, currentFieldOriginX, currentFieldOriginY, currentFontWidth, currentFontHeight, stepDistanceX, 0);
+                int fieldWidth = Math.Max(1, text.Length * stepDistanceX);
+                DrawLine(canvas, text, font, currentFieldOriginX, currentFieldOriginY, currentFontWidth, currentFontHeight,
+                    stepDistanceX, 0, currentFontOrientation, fieldWidth, textHeight);
                 return;
             }
 
-            int lineHeight = (currentFontHeight > 0 ? currentFontHeight : font.Height) + block.LineSpacing;
+            int lineHeight = textHeight + block.LineSpacing;
+            int fieldHeight = Math.Max(textHeight, (block.MaxLines - 1) * lineHeight + textHeight);
             List<(string Text, bool Justifiable)> lines = WrapText(text, block, stepDistanceX);
             for (int lineIndex = 0; lineIndex < lines.Count && lineIndex < block.MaxLines; lineIndex++)
             {
@@ -519,7 +530,7 @@ namespace ZPLRender
                 int indent = lineIndex > 0 ? block.HangingIndent : 0;
                 int available = block.Width - indent;
                 int lineWidth = line.Length * stepDistanceX;
-                int x = currentFieldOriginX + indent;
+                int x = indent;
                 int extraPerGap = 0, remainder = 0;
                 switch (block.Justification)
                 {
@@ -538,15 +549,18 @@ namespace ZPLRender
                         }
                         break;
                 }
-                int y = currentFieldOriginY + lineIndex * lineHeight;
-                DrawLine(canvas, line, font, x, y, currentFontWidth, currentFontHeight, stepDistanceX, 0, extraPerGap, remainder);
+                int y = lineIndex * lineHeight;
+                DrawLine(canvas, line, font, currentFieldOriginX, currentFieldOriginY, currentFontWidth, currentFontHeight,
+                    stepDistanceX, 0, currentFontOrientation, block.Width, fieldHeight, x, y, extraPerGap, remainder);
             }
         }
 
-        private static void DrawLine(MonoBitmap canvas, string text, LocalFont font, int x, int y, int currentFontWidth, int currentFontHeight, int stepDistanceX, int stepDistanceY, int extraPerGap = 0, int remainder = 0)
+        private static void DrawLine(MonoBitmap canvas, string text, LocalFont font, int fieldX, int fieldY, int currentFontWidth,
+            int currentFontHeight, int stepDistanceX, int stepDistanceY, char orientation, int fieldWidth, int fieldHeight,
+            int lineX = 0, int lineY = 0, int extraPerGap = 0, int remainder = 0)
         {
-            int positionX = x;
-            int positionY = y;
+            int positionX = lineX;
+            int positionY = lineY;
             for (int i = 0; i < text.Length; i++)
             {
                 if (text[i] == ' ' && (extraPerGap > 0 || remainder > 0))
@@ -561,7 +575,29 @@ namespace ZPLRender
                     {
                         monoBitmap = monoBitmap.Scale(currentFontWidth, currentFontHeight);
                     }
-                    canvas.Add(monoBitmap, positionX, positionY);
+
+                    int x = orientation switch
+                    {
+                        'R' => fieldX + fieldHeight - positionY - monoBitmap.Height,
+                        'I' => fieldX + fieldWidth - positionX - monoBitmap.Width,
+                        'B' => fieldX + positionY,
+                        _ => fieldX + positionX
+                    };
+                    int y = orientation switch
+                    {
+                        'R' => fieldY + positionX,
+                        'I' => fieldY + fieldHeight - positionY - monoBitmap.Height,
+                        'B' => fieldY + fieldWidth - positionX - monoBitmap.Width,
+                        _ => fieldY + positionY
+                    };
+                    monoBitmap = orientation switch
+                    {
+                        'R' => monoBitmap.Rotate(90),
+                        'I' => monoBitmap.Rotate(180),
+                        'B' => monoBitmap.Rotate(270),
+                        _ => monoBitmap
+                    };
+                    canvas.Add(monoBitmap, x, y);
                 }
                 positionX += stepDistanceX;
                 positionY += stepDistanceY;
