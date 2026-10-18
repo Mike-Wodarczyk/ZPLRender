@@ -27,6 +27,7 @@ namespace ZPLRender
             Barcode,
             UPCBarcode,
             EAN13Barcode,
+            Interleaved2of5Barcode,
             DataMatrix,
             QRCode
         }
@@ -41,6 +42,12 @@ namespace ZPLRender
         bool CurrentUPCPrintCheckDigit = true;
         bool CurrentEAN13PrintInterpretation = true;
         bool CurrentEAN13InterpretationAbove;
+        bool CurrentInterleaved2of5PrintInterpretation = true;
+        bool CurrentInterleaved2of5InterpretationAbove;
+        bool CurrentInterleaved2of5AddCheckDigit;
+        int CurrentInterleaved2of5NarrowWidth = 2;
+        double CurrentInterleaved2of5WideRatio = 3;
+        int CurrentInterleaved2of5DefaultHeight = 10;
         int CurrentDataMatrixModuleSize = 10;
         int CurrentDataMatrixColumns;
         int CurrentDataMatrixRows;
@@ -188,6 +195,17 @@ namespace ZPLRender
                                 RecipeErrors.Add($"Invalid ^FD barcode data: {e.Message}");
                             }
                         }
+                        else if (NextOperation == Operation.Interleaved2of5Barcode)
+                        {
+                            try
+                            {
+                                DrawInterleaved2of5(canvas, text);
+                            }
+                            catch (ArgumentException e)
+                            {
+                                RecipeErrors.Add($"Invalid ^FD barcode data: {e.Message}");
+                            }
+                        }
                         else if (NextOperation == Operation.DataMatrix)
                         {
                             try
@@ -294,6 +312,63 @@ namespace ZPLRender
                         CurrentBarcodeOrientation = orientation;
                         CurrentBarcodeHeight = height;
                         NextOperation = Operation.Barcode;
+                    }
+                    break;
+                case string s when s.StartsWith("^B2"):
+                    {
+                        string[] parts = s[3..].Split(',');
+                        char orientation = parts[0].Length > 0 ? parts[0][0] : 'N';
+                        int height = CurrentInterleaved2of5DefaultHeight;
+                        char printInterpretation = parts.Length > 2 && parts[2].Length > 0 ? parts[2][0] : 'Y';
+                        char interpretationAbove = parts.Length > 3 && parts[3].Length > 0 ? parts[3][0] : 'N';
+                        char addCheckDigit = parts.Length > 4 && parts[4].Length > 0 ? parts[4][0] : 'N';
+
+                        if (parts.Length > 5 || parts[0].Length > 1 || !"NRIB".Contains(orientation) ||
+                            (parts.Length > 1 && parts[1].Length > 0 &&
+                             (!int.TryParse(parts[1], out height) || height <= 0 || height > 32000)) ||
+                            (parts.Length > 2 && parts[2].Length > 1) ||
+                            (parts.Length > 3 && parts[3].Length > 1) ||
+                            (parts.Length > 4 && parts[4].Length > 1) ||
+                            !"YN".Contains(printInterpretation) ||
+                            !"YN".Contains(interpretationAbove) ||
+                            !"YN".Contains(addCheckDigit))
+                        {
+                            RecipeErrors.Add($"Invalid ^B2 command: {s}");
+                            break;
+                        }
+
+                        CurrentBarcodeOrientation = orientation;
+                        CurrentBarcodeHeight = height;
+                        CurrentInterleaved2of5PrintInterpretation = printInterpretation == 'Y';
+                        CurrentInterleaved2of5InterpretationAbove = interpretationAbove == 'Y';
+                        CurrentInterleaved2of5AddCheckDigit = addCheckDigit == 'Y';
+                        NextOperation = Operation.Interleaved2of5Barcode;
+                    }
+                    break;
+                case string s when s.StartsWith("^BY"):
+                    {
+                        string[] parts = s[3..].Split(',');
+                        int narrowWidth = CurrentInterleaved2of5NarrowWidth;
+                        double wideRatio = CurrentInterleaved2of5WideRatio;
+                        int defaultHeight = CurrentInterleaved2of5DefaultHeight;
+                        if (parts.Length > 3 ||
+                            (parts.Length > 0 && parts[0].Length > 0 &&
+                             (!int.TryParse(parts[0], out narrowWidth) || narrowWidth is < 1 or > 10)) ||
+                            (parts.Length > 1 && parts[1].Length > 0 &&
+                             (!double.TryParse(parts[1], System.Globalization.NumberStyles.AllowDecimalPoint,
+                                 System.Globalization.CultureInfo.InvariantCulture, out wideRatio) ||
+                              wideRatio is < 2 or > 3)) ||
+                            (parts.Length > 2 && parts[2].Length > 0 &&
+                             (!int.TryParse(parts[2], out defaultHeight) || defaultHeight is < 1 or > 32000))
+                           )
+                        {
+                            RecipeErrors.Add($"Invalid ^BY command: {s}");
+                            break;
+                        }
+
+                        CurrentInterleaved2of5NarrowWidth = narrowWidth;
+                        CurrentInterleaved2of5WideRatio = wideRatio;
+                        CurrentInterleaved2of5DefaultHeight = defaultHeight;
                     }
                     break;
                 case string s when s.StartsWith("^BX"):
@@ -696,6 +771,67 @@ namespace ZPLRender
                     DigitGlyph glyph = Zebra0Digits.Value[digits[i]];
                     int textX = centerX - glyph.Width / 2;
                     barcode.Add(glyph.Bitmap, textX + glyph.XOffset, textY + glyph.YOffset);
+                }
+            }
+
+            barcode = CurrentBarcodeOrientation switch
+            {
+                'R' => barcode.Rotate(90),
+                'I' => barcode.Rotate(180),
+                'B' => barcode.Rotate(270),
+                _ => barcode
+            };
+
+            canvas.Add(barcode, CurrentFieldOriginX, CurrentFieldOriginY);
+        }
+
+        private void DrawInterleaved2of5(MonoBitmap canvas, string data)
+        {
+            string pattern = Interleaved2of5Barcode.Encode(data, CurrentInterleaved2of5AddCheckDigit,
+                out string digits);
+            int wideWidth = (int)Math.Round(CurrentInterleaved2of5NarrowWidth * CurrentInterleaved2of5WideRatio,
+                MidpointRounding.AwayFromZero);
+            const int quietZoneModules = 10;
+            const int textGap = 2;
+            int barcodeWidth = pattern.Sum(element =>
+                element == 'W' ? wideWidth : CurrentInterleaved2of5NarrowWidth) +
+                quietZoneModules * 2 * CurrentInterleaved2of5NarrowWidth;
+            int textHeight = CurrentInterleaved2of5PrintInterpretation
+                ? digits.Max(digit => Zebra0Digits.Value[digit].YOffset + Zebra0Digits.Value[digit].Height)
+                : 0;
+            int barTop = CurrentInterleaved2of5PrintInterpretation && CurrentInterleaved2of5InterpretationAbove
+                ? textHeight + textGap
+                : 0;
+            int imageHeight = barTop + CurrentBarcodeHeight;
+            if (CurrentInterleaved2of5PrintInterpretation && !CurrentInterleaved2of5InterpretationAbove)
+            {
+                imageHeight += textGap + textHeight;
+            }
+
+            MonoBitmap barcode = new(barcodeWidth, imageHeight);
+            int position = quietZoneModules * CurrentInterleaved2of5NarrowWidth;
+            bool isBar = true;
+            foreach (char element in pattern)
+            {
+                int runWidth = element == 'W' ? wideWidth : CurrentInterleaved2of5NarrowWidth;
+                if (isBar)
+                {
+                    barcode.FillRect(position, barTop, runWidth, CurrentBarcodeHeight);
+                }
+                position += runWidth;
+                isBar = !isBar;
+            }
+
+            if (CurrentInterleaved2of5PrintInterpretation)
+            {
+                int textWidth = digits.Sum(digit => Zebra0Digits.Value[digit].Width + 1) - 1;
+                int textX = (barcodeWidth - textWidth) / 2;
+                int textY = CurrentInterleaved2of5InterpretationAbove ? 0 : barTop + CurrentBarcodeHeight + textGap;
+                foreach (char digit in digits)
+                {
+                    DigitGlyph glyph = Zebra0Digits.Value[digit];
+                    barcode.Add(glyph.Bitmap, textX + glyph.XOffset, textY + glyph.YOffset);
+                    textX += glyph.Width + 1;
                 }
             }
 
