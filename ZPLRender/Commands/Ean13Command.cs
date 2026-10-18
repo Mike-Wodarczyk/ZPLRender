@@ -8,7 +8,7 @@ internal sealed class Ean13Command : ZPLCommandBase
 
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
-        string[] parts = command[3..].Split(',');
+        string[] parts = settings.SplitParameters(command, 3);
         char orientation = parts[0].Length > 0 ? parts[0][0] : settings.CurrentFieldOrientation;
         int height = 10;
         char printInterpretation = parts.Length > 2 && parts[2].Length > 0 ? parts[2][0] : 'Y';

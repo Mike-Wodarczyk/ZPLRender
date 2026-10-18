@@ -8,7 +8,7 @@ internal sealed class BarcodeDefaultsCommand : ZPLCommandBase
 
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
-        string[] parts = command[3..].Split(',');
+        string[] parts = settings.SplitParameters(command, 3);
         int narrowWidth = settings.CurrentInterleaved2of5NarrowWidth;
         double wideRatio = settings.CurrentInterleaved2of5WideRatio;
         int defaultHeight = settings.CurrentInterleaved2of5DefaultHeight;

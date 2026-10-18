@@ -8,7 +8,7 @@ internal sealed class GraphicBoxCommand : ZPLCommandBase
 
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
-        string[] parts = command[3..].Split(',');
+        string[] parts = settings.SplitParameters(command, 3);
         if (parts.Length >= 3 &&
             int.TryParse(parts[0], out int width) &&
             int.TryParse(parts[1], out int height) &&
