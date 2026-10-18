@@ -66,7 +66,20 @@ namespace ZPLRender
                 bool isTildeCommand = currentChar == '~' &&
                     zpl.AsSpan(recipeCharPos).StartsWith("~CF", StringComparison.Ordinal) &&
                     !currentCommand.ToString().StartsWith("^FD", StringComparison.Ordinal);
-                if (currentChar == '^' || isTildeCommand)
+                int commandLength = currentCommand.Length;
+                while (commandLength > 0 && char.IsWhiteSpace(currentCommand[commandLength - 1]))
+                {
+                    commandLength--;
+                }
+                bool isNewPrefix = commandLength == 4 &&
+                    currentCommand[0] == '^' &&
+                    currentCommand[1] == 'C' &&
+                    currentCommand[2] is 'C' or 'T' &&
+                    currentChar == currentCommand[3];
+                if (currentChar == Settings.CurrentCommandPrefix ||
+                    currentChar == Settings.CurrentControlPrefix ||
+                    isNewPrefix ||
+                    isTildeCommand)
                 {
                     if (currentCommand.Length > 0)
                     {
@@ -78,12 +91,27 @@ namespace ZPLRender
                         ProcessCommand(command, canvas);
                         currentCommand.Clear();
                     }
+
+                    currentCommand.Append(isTildeCommand ? '~' : '^');
+                    recipeCharPos++;
+                    continue;
                 }
                 if (currentChar != '\n' && currentChar != '\r' &&
                     (currentChar != ' ' || currentCommand.Length > 0))
-                     currentCommand.Append(currentChar);
+                    currentCommand.Append(currentChar);
                 recipeCharPos++;
             }
+
+            if (currentCommand.Length > 0)
+            {
+                string command = currentCommand.ToString();
+                if (!command.StartsWith("^FD"))
+                {
+                    command = command.TrimEnd();
+                }
+                ProcessCommand(command, canvas);
+            }
+
             return canvas;
         }
 

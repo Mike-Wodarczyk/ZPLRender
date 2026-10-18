@@ -10,6 +10,8 @@ namespace ZPLRender
 
         internal int CurrentFieldOriginX;
         internal int CurrentFieldOriginY;
+        internal char CurrentCommandPrefix = '^';
+        internal char CurrentControlPrefix = '~';
         internal int CurrentFontHeight;
         internal int CurrentFontWidth;
         internal string CurrentFont = "0";
