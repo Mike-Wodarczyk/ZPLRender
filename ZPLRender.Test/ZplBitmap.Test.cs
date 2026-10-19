@@ -3,8 +3,7 @@ using System.Reflection;
 
 namespace ZPLRender.Test
 {
-    [TestClass]
-    [OSCondition(OperatingSystems.Windows)]
+    [TestClass]    
     public sealed class ZplCommandsTest
     {
         [TestMethod]
@@ -99,7 +98,8 @@ namespace ZPLRender.Test
 
             MonoBitmap smiley = MonoBitmap.ReadBmpFromStream(s);
             smiley.Invert();
-            smiley.Save(@"c:\temp\smiley.bmp"); 
+            if (!string.IsNullOrEmpty(TestSettings.ImageOutputPath))
+                smiley.Save(Path.Combine(TestSettings.ImageOutputPath,@"smiley.bmp")); 
             string zplGraphic = ZebraConverter.ToZplInlineGraphic(smiley);
             
             string zpl = @$"^XA

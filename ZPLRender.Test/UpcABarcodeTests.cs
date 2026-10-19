@@ -10,6 +10,10 @@ namespace ZPLRender.Test
 
             var bitmap = renderer.Render("^XA^FO3,4^BUN,6,N,N,Y^FD03600029145^FS^XZ", 250, 30);
 
+            if (!string.IsNullOrEmpty(TestSettings.ImageOutputPath))
+            bitmap.SavePng(Path.Combine(TestSettings.ImageOutputPath,@"UpcARendersGuardAndDigitPatternsWithComputedCheckDigit.png"));
+
+
             Assert.IsFalse(renderer.AnyErrors, string.Join(',', renderer.Errors));
             Assert.IsFalse(bitmap.GetPixelBool(20, 4));
             Assert.IsTrue(bitmap.GetPixelBool(21, 4));

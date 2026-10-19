@@ -8,11 +8,15 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Remove="Assets\CON000.FNT" />
+    <None Remove="Assets\CON001.FNT" />
     <None Remove="Simple0Text_bitmap.bmp" />
     <None Remove="smiley.bmp" />
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Assets\CON000.FNT" />
+    <EmbeddedResource Include="Assets\CON001.FNT" />
     <EmbeddedResource Include="Simple0Text_bitmap.bmp" />
     <EmbeddedResource Include="smiley.bmp" />
   </ItemGroup>
