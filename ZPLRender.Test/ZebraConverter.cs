@@ -50,7 +50,13 @@ namespace ZPLRender.Test
 
             string hex = sb.ToString();
             // ^GFA,total_bytes,bytes_per_row,rows,hexdata
-            return $"{cmdPrefix},{totalBytes},{bytesPerRow},{height},{hex}";
+            if (cmdPrefix.StartsWith("~DG"))
+            {
+                // For ~DG, the format is: ~DGd:o.x,t,r,data
+                // where d = drive, o = object name, x = extension, t = total bytes, r = bytes per row, data = hex
+                return $"{cmdPrefix},{totalBytes},{bytesPerRow},{hex}";
+            }
+            return $"{cmdPrefix},{totalBytes},1,{bytesPerRow},{hex}";
         }
 
      

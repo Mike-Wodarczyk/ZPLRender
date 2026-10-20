@@ -510,9 +510,10 @@ namespace ZPLRender
             return digits;
         }
 
-        internal void ApplyInlineGraphic(MonoBitmap canvas, int totalBytes, int bytesPerRow, int height, string chars)
+        internal void ApplyInlineGraphic(MonoBitmap canvas, int totalBytes, int bytesPerRow, string chars, int magX = 1, int magY = 1)
         {
             int width = bytesPerRow * 8; // may be wider than original image, but padded with 0 on the right.
+            int height = totalBytes / bytesPerRow;
             MonoBitmap image = new(width, height);
             
             int charpos = 0;
@@ -531,6 +532,12 @@ namespace ZPLRender
                     }                    
                 }
             }
+
+            if (magX > 1 || magY > 1)
+            {
+                image = image.Scale(width * magX, height * magY);
+            }
+
             image = Settings.CurrentFieldOrientation switch
             {
                 'R' => image.Rotate(90),

@@ -4,7 +4,7 @@ namespace ZPLRender.Commands;
 
 internal sealed class InlineGraphicCommand : ZPLCommandBase
 {
-    public override bool IsMatch(string command, GlobalSettings settings) => command.StartsWith("^GFA", StringComparison.Ordinal);
+    public override bool IsMatch(string command, GlobalSettings settings) => command.StartsWith(settings.CurrentCommandPrefix +  "GFA", StringComparison.Ordinal);
 
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
@@ -15,10 +15,10 @@ internal sealed class InlineGraphicCommand : ZPLCommandBase
             return;
         }
         if (int.TryParse(parts[0], out int totalBytes) &&
-            int.TryParse(parts[1], out int bytesPerRow) &&
-            int.TryParse(parts[2], out int height))
+            int.TryParse(parts[1], out int subImages) &&
+            int.TryParse(parts[2], out int bytesPerRow))
         {
-            settings.Renderer.ApplyInlineGraphic(bitmap, totalBytes, bytesPerRow, height, parts[3]);
+            settings.Renderer.ApplyInlineGraphic(bitmap, totalBytes, bytesPerRow, parts[3]);
         }
         else
         {

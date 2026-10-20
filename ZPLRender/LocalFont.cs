@@ -5,12 +5,36 @@ namespace ZPLRender
 {
     public class LocalFont
     {
+        public class CharacterData
+        {
+            [JsonPropertyName("width")]
+            public int Width { get; set; } = -1;
+
+            [JsonPropertyName("height")]
+            public int Height { get; set; } = -1;
+
+            [JsonPropertyName("baseline")]
+            public int Baseline { get; set; } = -1;
+
+            [JsonPropertyName("space")]
+            public int Space { get; set; } = -1;
+
+            [JsonPropertyName("bitmap")]
+            public int[] Bitmap { get; set; } = [];
+        }
+
+
         [JsonPropertyName("width")]
         public int Width { get; set; }
         [JsonPropertyName("height")]
         public int Height { get; set; }
         [JsonPropertyName("chars")]
-        public Dictionary<string, int[]> Chars { get; set; } = [];
+
+        public int Baseline { get; set; } = -1;
+        public int Space { get; set; } = 1;
+
+        public Dictionary<string, CharacterData> Chars { get; set; } = [];
+        
         [JsonIgnore]
         private Dictionary<string, MonoBitmap> RenderedFontData { get; set; } = [];
 
@@ -24,18 +48,16 @@ namespace ZPLRender
             {
                 if (Chars.ContainsKey(character))
                 {
-                    if (RenderedFontData.ContainsKey(character))
+                    CharacterData charData = Chars[character];
+                    int w = charData.Width > 0 ? charData.Width : Width;
+                    int w = charData.Height > 0 ? charData.Height : Height;
+                    MonoBitmap charBitmap = new(w, h);
+                    for (int y = 0; y < charData.Height; y++)
                     {
-                        return RenderedFontData[character];
-                    }
-                    int[] bitmapData = Chars[character];
-                    MonoBitmap charBitmap = new(Width, Height);
-                    for (int y = 0; y < Height; y++)
-                    {
-                        for (int x = 0; x < Width; x++)
+                        for (int x = 0; x < charData.Width; x++)
                         {
                             int bitIndex = y * Width + x;
-                            if (bitIndex < bitmapData.Length && bitmapData[bitIndex] == 1)
+                            if (bitIndex < charData.Length && charData[bitIndex] == 1)
                             {
                                 charBitmap.SetPixel(x, y);
                             }

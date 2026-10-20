@@ -21,6 +21,7 @@ namespace ZPLRender
         internal char? CurrentFieldHexIndicator;
         internal char CurrentFontOrientation = 'N';
         internal readonly Dictionary<string, LocalFont> Fonts = [];
+        internal readonly Dictionary<string, LocalGraphic> DownloadedGraphics = [];
         internal FieldBlock? CurrentFieldBlock;
         internal string Operation = "";
         internal readonly List<string> RecipeErrors = [];
@@ -47,6 +48,8 @@ namespace ZPLRender
         internal string[] SplitParameters(string command, int startIndex) =>
             command[startIndex..].Split(CurrentDelimiter);
     }
+
+    internal record LocalGraphic(int Lenth, int BytesPerRow, string Data);
 
     internal interface IZPLCommand
     {

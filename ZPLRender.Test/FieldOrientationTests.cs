@@ -20,6 +20,12 @@ public sealed class FieldOrientationTests
         var fieldDefaults = Render("^XA^FWR^FO5,5^A0,10,6^FDAB^FS^FWN^FO40,5^A0,10,6^FDAB^FS^XZ");
         var explicitOrientations = Render("^XA^FO5,5^A0R,10,6^FDAB^FS^FO40,5^A0N,10,6^FDAB^FS^XZ");
 
+        if (!string.IsNullOrEmpty(TestSettings.ImageOutputPath))
+        {
+            fieldDefaults.SavePng(System.IO.Path.Combine(TestSettings.ImageOutputPath,   nameof(FieldOrientationSetsDefaultTextOrientationUntilChanged) + "_FieldDefault.png"));
+            explicitOrientations.SavePng(System.IO.Path.Combine(TestSettings.ImageOutputPath,  nameof(FieldOrientationSetsDefaultTextOrientationUntilChanged) + "_ExplicitOrientation.png"));
+        }
+
         AssertSame(explicitOrientations, fieldDefaults);
     }
 
@@ -46,6 +52,12 @@ public sealed class FieldOrientationTests
     {
         var fieldDefault = Render("^XA^FWB^FO5,5^GB20,10,2^FS^XZ");
         var explicitOrientation = Render("^XA^FO5,5^GB10,20,2^FS^XZ");
+
+        if (!string.IsNullOrEmpty(TestSettings.ImageOutputPath))
+        {
+            fieldDefault.SavePng(System.IO.Path.Combine(TestSettings.ImageOutputPath, "FieldOrientationRotatesGraphicFields_FieldDefault.png"));
+            explicitOrientation.SavePng(System.IO.Path.Combine(TestSettings.ImageOutputPath, "FieldOrientationRotatesGraphicFields_ExplicitOrientation.png"));
+        }
 
         AssertSame(explicitOrientation, fieldDefault);
     }

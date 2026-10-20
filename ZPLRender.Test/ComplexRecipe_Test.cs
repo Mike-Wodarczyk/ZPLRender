@@ -28,7 +28,7 @@ namespace ZPLRender.Test
                 ?? throw new InvalidDataException(String.Format("Embedded resource CON000.FNT not found"));
             using Stream strCon000 = Assembly.GetExecutingAssembly().GetManifestResourceStream(con000Location)
                 ?? throw new InvalidDataException(String.Format("Embedded resource {0} could not be opened", con000Location));
-            string con000cmd = FontFileToZebraCommand.LoadFontFileCommand("CON000.FNT", strCon000);   
+            string con000cmd = FontFileToZebraCommand.LoadFontFileCommand("CON000.FNT", strCon000);
 
 
 
@@ -39,16 +39,18 @@ namespace ZPLRender.Test
             
 ^MMT
 ~JS^LT0^MNW^PON^PMN^LH0,0
-^JMA^LRN^CI28
-^MMT^MTD
+^JMA
+^LRN
+^CI28
+^MMT
+^MTD
 ~SD15
 ^JZN
 ^PW812
 ^LL1218
 ^LS0
 ^FT9,200
-^XGR:SMILE.BMP,1,1^FS
-
+^XGR:SMILE.BMP,2,2^FS
 
 ^LRY
 ^FO200,11
@@ -59,7 +61,7 @@ namespace ZPLRender.Test
 ^LRN
 
 
-^FT157,1190^A@B,45,0,CON000.FNT
+^FT157,1190^A0B,45,^FX0,CON000.FNT
 ^FB950,3,0
 ^FDMy Product to cure world ills.^FS
 
