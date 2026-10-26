@@ -16,6 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="Commands\DownloadTrueTypeFontCommand.cs" />
   </ItemGroup>
 
   <ItemGroup>

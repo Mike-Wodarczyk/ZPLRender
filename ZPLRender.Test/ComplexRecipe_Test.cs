@@ -20,6 +20,7 @@ namespace ZPLRender.Test
             if (s == null) Assert.Fail("Embedded resource 'smiley.bmp' not found. Ensure it is added to the project as an embedded resource.");
             MonoBitmap smiley = MonoBitmap.ReadBmpFromStream(s);
             smiley.Invert();
+            smiley = smiley.Rotate(270);
             string zplGraphic = ZebraConverter.ToDownloadGraphicFile(smiley,"R","SMILE.BMP");
 
 
