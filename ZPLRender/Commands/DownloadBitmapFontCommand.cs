@@ -60,12 +60,97 @@ namespace ZPLRender.Commands
                 {
                     settings.Fonts.Remove(fontName);
                 }
-                settings.Fonts[fontName] = new LocalFont()
+            settings.Fonts[fontName] = new LocalFont()
+            {
+                Width = maxWidth,
+                Height = maxHeight,
+                Baseline = baseline,
+                Space = space,
+                Chars = ParseChars(nChar, tokens[7])
+            };                            
+        }
+
+        private Dictionary<string, LocalFont.CharacterData> ParseChars(int nChar, string charData)
+        {
+            int index = 0;
+            Dictionary<string, LocalFont.CharacterData> chars = new Dictionary<string, LocalFont.CharacterData>();
+
+            string[] charSegments = charData.Split('#');
+
+            //# leads each character, so the [0] is empty.
+
+            for(int i = 1; i < charSegments.Length; i++)
+            {
+                string[] charParts = charSegments[i].Split('.');
+
+                string character = "";
+                if (int.TryParse(charParts[0], out int charAscii))
                 {
-                    Width = maxWidth,
-                    Height = maxHeight,
-                    Chars = new Dictionary<string, int[]>()
-                }                            
+                    character = ((char)charAscii).ToString();
+                }
+                else
+                {                    
+                    continue;
+                }
+                int width = 0;
+                if (int.TryParse(charParts[1], out int charWidth))
+                {
+                    width = charWidth;
+                }
+                else
+                {
+                    continue;
+                }
+
+                int height = 0;
+                if (int.TryParse(charParts[2], out int charHeight))
+                {
+                    height = charHeight;
+                }
+                else
+                {
+                    continue;
+                }
+
+                int baseline = 0;
+                if (int.TryParse(charParts[3], out int charBaseline))
+                {
+                    baseline = charBaseline;
+                }
+                else
+                {
+                    continue;
+                }
+
+                int space = 0;
+                if (int.TryParse(charParts[4], out int charSpace))
+                {
+                    space = charSpace;
+                }
+                else
+                {
+                    continue;
+                }
+
+                int bitmapLength = width * height;
+
+                int[] bitmap = new int[bitmapLength];
+                for (int j = 0; j < bitmapLength; j++)
+                {
+                    string hex = charParts[5].Substring(j * 2, 2);
+                    int val = Convert.FromHexString(hex)[0];
+                    bitmap[j] = val;
+                }
+                chars[character] = new LocalFont.CharacterData()
+                {
+                    Width = width,
+                    Height = height,
+                    Baseline = baseline,
+                    Space = space,
+                    Bitmap = bitmap
+                };
+            }
+            return chars;
         }
 
         public override bool IsMatch(string command, GlobalSettings settings)

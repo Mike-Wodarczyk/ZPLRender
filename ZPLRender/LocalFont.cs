@@ -50,14 +50,14 @@ namespace ZPLRender
                 {
                     CharacterData charData = Chars[character];
                     int w = charData.Width > 0 ? charData.Width : Width;
-                    int w = charData.Height > 0 ? charData.Height : Height;
+                    int h = charData.Height > 0 ? charData.Height : Height;
                     MonoBitmap charBitmap = new(w, h);
                     for (int y = 0; y < charData.Height; y++)
                     {
                         for (int x = 0; x < charData.Width; x++)
                         {
                             int bitIndex = y * Width + x;
-                            if (bitIndex < charData.Length && charData[bitIndex] == 1)
+                            if (bitIndex < charData.Bitmap.Length && charData.Bitmap[bitIndex] == 1)
                             {
                                 charBitmap.SetPixel(x, y);
                             }
