@@ -12,7 +12,7 @@ namespace ZPLRender.Commands
             string[] tokens = command.Split(settings.CurrentDelimiter);
             if (tokens.Length < 4)
             {
-                settings.RecipeErrors.Add($"Invalid ^DB command: {command}");
+                settings.RecipeErrors.Add($"Invalid ~DB command: {command}");
                 return;
             }
             string fontName = tokens[0].Substring(3); // Remove "^DB" prefix
@@ -27,27 +27,27 @@ namespace ZPLRender.Commands
 
             if (!int.TryParse(tokens[2], out maxHeight))
             {
-                settings.RecipeErrors.Add($"Invalid maxHeight in ^DB command: {command}");
+                settings.RecipeErrors.Add($"Invalid maxHeight in ~DB command: {command}");
                 return;
             }
             if (!int.TryParse(tokens[3], out maxWidth))
             {
-                settings.RecipeErrors.Add($"Invalid maxWidth in ^DB command: {command}");
+                settings.RecipeErrors.Add($"Invalid maxWidth in ~DB command: {command}");
                 return;
             }
             if (!int.TryParse(tokens[4], out baseline))
             {
-                settings.RecipeErrors.Add($"Invalid baseline in ^DB command: {command}");
+                settings.RecipeErrors.Add($"Invalid baseline in ~DB command: {command}");
                 return;
             }
             if (!int.TryParse(tokens[5], out space))
             {
-                settings.RecipeErrors.Add($"Invalid space in ^DB command: {command}");
+                settings.RecipeErrors.Add($"Invalid space in ~DB command: {command}");
                 return;
             }
             if (!int.TryParse(tokens[6], out nChar))
             {
-                settings.RecipeErrors.Add($"Invalid nChar in ^DB command: {command}");
+                settings.RecipeErrors.Add($"Invalid nChar in ~DB command: {command}");
                 return;
             }
 
@@ -155,7 +155,7 @@ namespace ZPLRender.Commands
 
         public override bool IsMatch(string command, GlobalSettings settings)
         {
-            return command.StartsWith(settings.CurrentCommandPrefix + "DB");
+            return command.StartsWith(settings.CurrentControlPrefix + "DB");
         }
     }
 }

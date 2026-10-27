@@ -15,12 +15,14 @@ namespace ZPLRender
         internal char CurrentDelimiter = ',';
         internal int CurrentFontHeight;
         internal int CurrentFontWidth;
+        internal string CurrentFontFile = "";
         internal string CurrentFont = "0";
         internal char CurrentFieldOrientation = 'N';
         internal bool CurrentFieldReverse;
         internal char? CurrentFieldHexIndicator;
         internal char CurrentFontOrientation = 'N';
         internal readonly Dictionary<string, LocalFont> Fonts = [];
+        internal readonly Dictionary<string, TrueTypeFontFile> TrueTypeFonts = [];
         internal readonly Dictionary<string, LocalGraphic> DownloadedGraphics = [];
         internal FieldBlock? CurrentFieldBlock;
         internal string Operation = "";

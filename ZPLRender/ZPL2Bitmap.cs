@@ -525,7 +525,9 @@ namespace ZPLRender
                     charpos += 2;
                     for (int bit = 0; bit < 8; bit++)
                     {
-                        if ( (b & (byte)(1<<bit))!= 0)
+                        if ( (b & (byte)(1<<
+                            (8-bit
+                            )))!= 0)
                         {
                             image.SetPixel(by * 8 + bit, y);
                         }

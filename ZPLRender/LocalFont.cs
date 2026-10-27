@@ -28,11 +28,13 @@ namespace ZPLRender
         public int Width { get; set; }
         [JsonPropertyName("height")]
         public int Height { get; set; }
-        [JsonPropertyName("chars")]
+        [JsonPropertyName("baseline")]
 
         public int Baseline { get; set; } = -1;
+        [JsonPropertyName("space")]
         public int Space { get; set; } = 1;
 
+        [JsonPropertyName("chars")]
         public Dictionary<string, CharacterData> Chars { get; set; } = [];
         
         [JsonIgnore]

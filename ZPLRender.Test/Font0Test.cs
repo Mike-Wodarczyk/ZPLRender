@@ -23,10 +23,10 @@ namespace ZPLRender.Test
             Assert.AreEqual(5, font.Width);
             Assert.AreEqual(9, font.Height);
 
-            foreach (int[] bitmap in font.Chars.Values)
+            foreach (LocalFont.CharacterData charData  in font.Chars.Values)
             {
-                Assert.AreEqual(font.Width * font.Height, bitmap.Length);
-                Assert.IsTrue(bitmap.All(pixel => pixel is 0 or 1));
+                Assert.AreEqual(font.Width * font.Height, charData.Bitmap.Length);
+                Assert.IsTrue(charData.Bitmap.All(pixel => pixel is 0 or 1));
             }
         }
     }
