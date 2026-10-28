@@ -14,6 +14,7 @@ namespace ZPLRender
         internal char CurrentControlPrefix = '~';
         internal char CurrentDelimiter = ',';
         internal int CurrentFontHeight;
+        internal int DefaultFontHeight = 10;
         internal int CurrentFontWidth;
         internal string CurrentFontFile = "";
         internal string CurrentFont = "0";

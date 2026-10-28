@@ -11,6 +11,7 @@
     <Project Path="Tools/ZebraFntReader/ZebraFntReader.csproj" />
     <Project Path="Tools/ZebraFontBuilder/ZebraFontBuilder.csproj" />
   </Folder>
+  <Project Path="MonochromeBitmap.Test/MonochromeBitmap.Test.csproj" Id="f077e361-0d26-49af-b1a8-4213108850ca" />
   <Project Path="MonochromeBitmap/MonochromeBitmap.csproj" Id="258709e7-43ab-47a6-8667-7daea28636ca" />
   <Project Path="ZPLRender.Test/ZPLRender.Test.csproj" />
   <Project Path="ZPLRender/ZPLRender.csproj" />

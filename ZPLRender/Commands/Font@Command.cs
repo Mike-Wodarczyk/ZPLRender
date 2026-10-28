@@ -19,7 +19,7 @@ internal sealed class FontAtCommand : ZPLCommandBase
         settings.CurrentFontOrientation = settings.CurrentFieldOrientation;
         if (parts[0].Length >= 1)
         {
-            char orientation = parts[0][1];
+            char orientation = parts[0][0];
             if (!"NRIB".Contains(orientation))
             {
                 settings.RecipeErrors.Add($"Invalid ^A@ command: {command}");

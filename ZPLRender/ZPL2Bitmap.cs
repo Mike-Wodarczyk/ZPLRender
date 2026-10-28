@@ -171,7 +171,7 @@ namespace ZPLRender
         internal void DrawFieldText(MonoBitmap canvas, string command, GlobalSettings settings)
         {
             string text = command[3..];
-            if (settings.CurrentFontHeight <= 0 || settings.CurrentFontWidth <= 0)
+            if (settings.CurrentFontHeight <= 0 && settings.CurrentFontWidth <= 0)
             {
                 settings.RecipeErrors.Add($"Invalid font size for ^FD command: {command}");
                 return;
@@ -526,7 +526,7 @@ namespace ZPLRender
                     for (int bit = 0; bit < 8; bit++)
                     {
                         if ( (b & (byte)(1<<
-                            (8-bit
+                            (bit
                             )))!= 0)
                         {
                             image.SetPixel(by * 8 + bit, y);
@@ -559,7 +559,7 @@ namespace ZPLRender
 
         private byte GetByte(string v)
         {
-            return (byte)(HexCharToBits(v[0]) + (byte)(HexCharToBits(v[1]) << 4));
+            return (byte)((byte)(HexCharToBits(v[0]) << 4) + (byte)(HexCharToBits(v[1]) ));
         }
 
         private static byte HexCharToBits(char c)
@@ -655,6 +655,18 @@ namespace ZPLRender
                 if (text[i] != ' ' || font.Chars.ContainsKey(" "))
                 {
                     MonoBitmap monoBitmap = font.GetRenderedChar(text.Substring(i, 1));
+
+                    if (currentFontWidth <= 0 && currentFontHeight > 0)
+                    {
+                        currentFontWidth = font.Width * currentFontHeight / font.Height;
+                    }
+
+                    if (currentFontHeight <= 0 && currentFontWidth > 0)
+                    {
+                        currentFontHeight = font.Height * currentFontWidth / font.Width;
+                    }
+
+
                     if (currentFontHeight != font.Height || currentFontWidth != font.Width)
                     {
                         monoBitmap = monoBitmap.Scale(currentFontWidth, currentFontHeight);

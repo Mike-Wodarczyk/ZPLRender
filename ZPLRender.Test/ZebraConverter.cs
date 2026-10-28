@@ -41,7 +41,7 @@ namespace ZPLRender.Test
                         if (pixel)
                         {
                             // MSB is leftmost in the byte
-                            b |= (byte)(1 << (7 - bit));
+                            b |= (byte)(1 << (bit));
                         }
                     }
                     sb.Append(b.ToString("X2"));

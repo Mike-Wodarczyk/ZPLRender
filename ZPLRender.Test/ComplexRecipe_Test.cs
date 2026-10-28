@@ -62,7 +62,7 @@ namespace ZPLRender.Test
 ^LRN
 
 
-^FT157,1190^A0B,45,^FX0,CON000.FNT
+^FT157,1190^A0B,45^FX,0,CON000.FNT
 ^FB950,3,0
 ^FDMy Product to cure world ills.^FS
 

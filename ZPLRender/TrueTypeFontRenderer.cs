@@ -20,7 +20,12 @@ public static class TrueTypeFontRenderer
             throw new FileNotFoundException("Font file was not found.", fontFilePath);
         }
 
-        TrueTypeOutlineFont font = TrueTypeOutlineFont.Load(File.ReadAllBytes(fontFilePath));
+        return RenderFromFontBytes(text, File.ReadAllBytes(fontFilePath), fontSizeInPoints);
+    }
+
+    public static MonoBitmap RenderFromFontBytes(string text, byte[] fontData, float fontSizeInPoints)
+    {
+        TrueTypeOutlineFont font = TrueTypeOutlineFont.Load(fontData);
         float scale = fontSizeInPoints * (96f / 72f) / font.UnitsPerEm;
         float lineHeight = (font.Ascent - font.Descent + font.LineGap) * scale;
         if (!float.IsFinite(lineHeight) || lineHeight <= 0)
