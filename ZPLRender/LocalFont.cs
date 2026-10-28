@@ -54,9 +54,9 @@ namespace ZPLRender
                     int w = charData.Width > 0 ? charData.Width : Width;
                     int h = charData.Height > 0 ? charData.Height : Height;
                     MonoBitmap charBitmap = new(w, h);
-                    for (int y = 0; y < charData.Height; y++)
+                    for (int y = 0; y < h ; y++)
                     {
-                        for (int x = 0; x < charData.Width; x++)
+                        for (int x = 0; x < w ; x++)
                         {
                             int bitIndex = y * Width + x;
                             if (bitIndex < charData.Bitmap.Length && charData.Bitmap[bitIndex] == 1)
