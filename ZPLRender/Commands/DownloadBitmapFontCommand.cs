@@ -15,65 +15,57 @@ namespace ZPLRender.Commands
                 settings.RecipeErrors.Add($"Invalid ~DB command: {command}");
                 return;
             }
-            string fontName = tokens[0].Substring(3); // Remove "^DB" prefix
+            string fontName = tokens[0][3..]; // Remove "^DB" prefix
 
             // tokens[1] is the orientation which can only by N for normal
 
-            int maxHeight = 1;
-            int maxWidth = 1;
-            int baseline = 1;
-            int space = 1;
-            int nChar = 1;
 
-            if (!int.TryParse(tokens[2], out maxHeight))
+            if (!int.TryParse(tokens[2], out int maxHeight))
             {
                 settings.RecipeErrors.Add($"Invalid maxHeight in ~DB command: {command}");
                 return;
             }
-            if (!int.TryParse(tokens[3], out maxWidth))
+            if (!int.TryParse(tokens[3], out int maxWidth))
             {
                 settings.RecipeErrors.Add($"Invalid maxWidth in ~DB command: {command}");
                 return;
             }
-            if (!int.TryParse(tokens[4], out baseline))
+            if (!int.TryParse(tokens[4], out int baseline))
             {
                 settings.RecipeErrors.Add($"Invalid baseline in ~DB command: {command}");
                 return;
             }
-            if (!int.TryParse(tokens[5], out space))
+            if (!int.TryParse(tokens[5], out int space))
             {
                 settings.RecipeErrors.Add($"Invalid space in ~DB command: {command}");
                 return;
             }
-            if (!int.TryParse(tokens[6], out nChar))
-            {
-                settings.RecipeErrors.Add($"Invalid nChar in ~DB command: {command}");
-                return;
-            }
+            //if (!int.TryParse(tokens[6], out int nChar))
+            //{
+            //    settings.RecipeErrors.Add($"Invalid nChar in ~DB command: {command}");
+            //    return;
+            //}
 
             // tokens[7] is the copywright holder
 
 
-                // The remaining tokens are the graphic data
-                // Store the graphic data in settings
-                if (settings.Fonts.ContainsKey(fontName))
-                {
-                    settings.Fonts.Remove(fontName);
-                }
+            // The remaining tokens are the graphic data
+            // Store the graphic data in settings
+            settings.Fonts.Remove(fontName);
             settings.Fonts[fontName] = new LocalFont()
             {
                 Width = maxWidth,
                 Height = maxHeight,
                 Baseline = baseline,
                 Space = space,
-                Chars = ParseChars(nChar, tokens[7])
+                Chars = ParseChars(tokens[7])
             };                            
         }
 
-        private Dictionary<string, LocalFont.CharacterData> ParseChars(int nChar, string charData)
+        private static Dictionary<string, LocalFont.CharacterData> ParseChars(string charData)
         {
-            int index = 0;
-            Dictionary<string, LocalFont.CharacterData> chars = new Dictionary<string, LocalFont.CharacterData>();
+            // int index = 0;
+            Dictionary<string, LocalFont.CharacterData> chars = [];
 
             string[] charSegments = charData.Split('#');
 
@@ -83,7 +75,7 @@ namespace ZPLRender.Commands
             {
                 string[] charParts = charSegments[i].Split('.');
 
-                string character = "";
+                string character;
                 if (int.TryParse(charParts[0], out int charAscii))
                 {
                     character = ((char)charAscii).ToString();
@@ -92,7 +84,7 @@ namespace ZPLRender.Commands
                 {                    
                     continue;
                 }
-                int width = 0;
+                int width;
                 if (int.TryParse(charParts[1], out int charWidth))
                 {
                     width = charWidth;
@@ -102,7 +94,7 @@ namespace ZPLRender.Commands
                     continue;
                 }
 
-                int height = 0;
+                int height;
                 if (int.TryParse(charParts[2], out int charHeight))
                 {
                     height = charHeight;
@@ -112,7 +104,7 @@ namespace ZPLRender.Commands
                     continue;
                 }
 
-                int baseline = 0;
+                int baseline;
                 if (int.TryParse(charParts[3], out int charBaseline))
                 {
                     baseline = charBaseline;
@@ -122,7 +114,7 @@ namespace ZPLRender.Commands
                     continue;
                 }
 
-                int space = 0;
+                int space;
                 if (int.TryParse(charParts[4], out int charSpace))
                 {
                     space = charSpace;

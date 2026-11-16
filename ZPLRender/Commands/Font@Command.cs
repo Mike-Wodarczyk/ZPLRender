@@ -49,7 +49,7 @@ internal sealed class FontAtCommand : ZPLCommandBase
             }
             else
             {
-                settings.RecipeErrors.Add($"Invalid ^A0 command: {command}");
+                settings.RecipeErrors.Add($"Invalid ^A@ command: {command}");
                 return;
             }
         }

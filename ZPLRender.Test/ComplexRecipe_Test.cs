@@ -25,7 +25,7 @@ namespace ZPLRender.Test
 
 
 
-            string con000Location = Assembly.GetExecutingAssembly().GetManifestResourceNames().Where(rn => rn.ToUpper().Contains("CON000.FNT")).FirstOrDefault()
+            string con000Location = Assembly.GetExecutingAssembly().GetManifestResourceNames().Where(rn => rn.Contains("CON000.FNT", StringComparison.CurrentCultureIgnoreCase)).FirstOrDefault()
                 ?? throw new InvalidDataException(String.Format("Embedded resource CON000.FNT not found"));
             using Stream strCon000 = Assembly.GetExecutingAssembly().GetManifestResourceStream(con000Location)
                 ?? throw new InvalidDataException(String.Format("Embedded resource {0} could not be opened", con000Location));
@@ -107,15 +107,15 @@ namespace ZPLRender.Test
 ^FT583,635^A@B,34,0,CON000.FNT
 ^FD2020-03-18^FS
 
-^FT685,150
-^A@B,200,0,CON000.FNT
-^FB50,2,-70,L,0
+^FT555,150
+^A@B,150,0,CON000.FNT
+^FB50,2,-10,L,0
 ^FDZZ^FS
 
 ^LRY
 ^FO700,4
 ^GB200,200,100^FS
-^FT785,200
+^FT790,200
 ^A@B,90,0,CON000.FNT
 ^FB200,1,0,C,0
 ^FDUSA^FS
@@ -140,17 +140,17 @@ namespace ZPLRender.Test
             ^XZ";
 
 
-            zpl = @$"^XA           
+//            zpl = @$"^XA           
 
-^FO200,11
-^GB10,190,10^FS
-^FT220,170
-^LRY
-^A@B,20,0,CON000.FNT
-^FDTest Company^FS
-^LRN
-^PQ1
-            ^XZ";
+//^FO200,11
+//^GB10,190,10^FS
+//^FT220,170
+//^LRY
+//^A@B,20,0,CON000.FNT
+//^FDTest Company^FS
+//^LRN
+//^PQ1
+//            ^XZ";
 
 
 

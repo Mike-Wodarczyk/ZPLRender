@@ -9,13 +9,12 @@ internal sealed class FieldDataTextFileCommand : ZPLCommandBase
 
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
-        settings.Renderer.DrawFieldText(bitmap, command, settings);
-
         string text = command[3..];
-        if (settings.TrueTypeFonts.ContainsKey(settings.CurrentFont))
+        if (settings.TrueTypeFonts.TryGetValue(settings.CurrentFontFile, out TrueTypeFontFile? ttf))
         {
-            TrueTypeFontFile ttf = settings.TrueTypeFonts[settings.CurrentFont];
-            MonoBitmap textBM = TrueTypeFontRenderer.RenderFromFontBytes(text, ttf.Bytes, settings.CurrentFontHeight > 0 ? settings.CurrentFontHeight : settings.DefaultFontHeight);
+            MonoBitmap textBM = TrueTypeFontRenderer.RenderFromFontBytes(text, ttf.Bytes, 
+                settings.CurrentFontHeight > 0 ? settings.CurrentFontHeight : settings.DefaultFontHeight,
+                settings.CurrentFieldBlock);
             int x = settings.CurrentFieldTextOriginX;
             int y = settings.CurrentFieldTextOriginY;
 
@@ -35,6 +34,9 @@ internal sealed class FieldDataTextFileCommand : ZPLCommandBase
 
             bitmap.Add(textBM, x, y);
         }
-
+        else
+        {
+            settings.Renderer.DrawFieldText(bitmap, command, settings);
+        }
     }
 }

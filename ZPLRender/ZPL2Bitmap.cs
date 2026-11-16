@@ -2,7 +2,6 @@
 using System.Reflection;
 using System.Text;
 using System.Xml;
-using FieldBlock = ZPLRender.GlobalSettings.FieldBlock;
 
 namespace ZPLRender
 {
@@ -10,12 +9,11 @@ namespace ZPLRender
     {
         internal readonly GlobalSettings Settings;
 
-        private static readonly IZPLCommand[] Commands = Assembly.GetExecutingAssembly()
+        private static readonly IZPLCommand[] Commands = [.. Assembly.GetExecutingAssembly()
             .GetTypes()
             .Where(type => !type.IsAbstract && typeof(IZPLCommand).IsAssignableFrom(type))
             .OrderBy(type => type.FullName, StringComparer.Ordinal)
-            .Select(type => (IZPLCommand)Activator.CreateInstance(type, nonPublic: true)!)
-            .ToArray();
+            .Select(type => (IZPLCommand)Activator.CreateInstance(type, nonPublic: true)!)];
 
         private int CurrentFieldOriginX { get => Settings.CurrentFieldOriginX; set => Settings.CurrentFieldOriginX = value; }
         private int CurrentFieldOriginY { get => Settings.CurrentFieldOriginY; set => Settings.CurrentFieldOriginY = value; }
@@ -183,11 +181,7 @@ namespace ZPLRender
             {
                 if (!settings.Fonts.TryGetValue(settings.CurrentFont, out font))
                 {
-                    Stream? stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("ZPLRender.Font_0.json");
-                    if (stream == null)
-                    {
-                        throw new Exception("Embedded resource 'Font_0.json' not found. Ensure it is added to the project as an embedded resource.");
-                    }
+                    Stream? stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("ZPLRender.Font_0.json") ?? throw new Exception("Embedded resource 'Font_0.json' not found. Ensure it is added to the project as an embedded resource.");
                     using var reader = new StreamReader(stream);
                     string json = reader.ReadToEnd();
                     font = System.Text.Json.JsonSerializer.Deserialize<LocalFont>(json);
@@ -574,7 +568,7 @@ namespace ZPLRender
             }
         }
 
-        private byte GetByte(string v)
+        private static byte GetByte(string v)
         {
             return (byte)((byte)(HexCharToBits(v[0]) << 4) + (byte)(HexCharToBits(v[1]) ));
         }
@@ -612,9 +606,12 @@ namespace ZPLRender
 
         private static void DrawText(MonoBitmap canvas, string text, LocalFont font, int currentFieldOriginX, 
             int currentFieldOriginY, int currentFontWidth, int currentFontHeight, 
-            char currentFontOrientation, FieldBlock? block = null, bool fieldReverse = false, bool labelReverse = false)
+            char currentFontOrientation, FieldBlock? block = null, bool fieldReverse = false,
+            bool labelReverse = false)
         {
-            int stepDistanceX = currentFontWidth > 0 ? currentFontWidth + 1 : font.Width + 1;
+            int spaceDistance = 5;
+
+            int stepDistanceX = currentFontWidth > 0 ? currentFontWidth + spaceDistance : font.Width + spaceDistance;
             int textHeight = currentFontHeight > 0 ? currentFontHeight : font.Height;
             if (block == null || block.Width <= 0)
             {
@@ -625,16 +622,16 @@ namespace ZPLRender
             }
 
             int lineHeight = textHeight + block.LineSpacing;
-            int fieldHeight = Math.Max(textHeight, (block.MaxLines - 1) * lineHeight + textHeight);
-            List<(string Text, bool Justifiable)> lines = WrapText(text, block, stepDistanceX);
-            for (int lineIndex = 0; lineIndex < lines.Count && lineIndex < block.MaxLines; lineIndex++)
+            int glyphWidth = currentFontWidth > 0 ? currentFontWidth : font.Width * textHeight / font.Height;
+            List<(string Text, bool Justifiable)> lines = WrapText(text, block, font, glyphWidth);
+            for (int lineIndex = 0; lineIndex < lines.Count; lineIndex++)
             {
                 string line = lines[lineIndex].Text;
                 int indent = lineIndex > 0 ? block.HangingIndent : 0;
-                int available = block.Width - indent;
-                int lineWidth = line.Length * stepDistanceX;
+                int available = Math.Max(0, block.Width - indent);
+                int lineWidth = MeasureBitmapText(line, font, glyphWidth);
                 int x = indent;
-                int extraPerGap = 0, remainder = 0;
+                int extraPerGap = spaceDistance, remainder = 0;
                 switch (block.Justification)
                 {
                     case 'C':
@@ -654,13 +651,15 @@ namespace ZPLRender
                 }
                 int y = lineIndex * lineHeight;
                 RenderLineOfText(canvas, line, font, currentFieldOriginX, currentFieldOriginY, currentFontWidth, currentFontHeight,
-                    stepDistanceX, 0, currentFontOrientation, block.Width, fieldHeight, x, y, extraPerGap, remainder, fieldReverse, labelReverse);
+                    stepDistanceX, 0, currentFontOrientation, block.Width, textHeight, x, y, extraPerGap, remainder, fieldReverse, labelReverse,
+                    advanceMissingSpace: true);
             }
         }
 
         private static void RenderLineOfText(MonoBitmap canvas, string text, LocalFont font, int fieldX, int fieldY, int currentFontWidth,
             int currentFontHeight, int stepDistanceX, int stepDistanceY, char orientation, int fieldWidth, int fieldHeight,
-            int lineX = 0, int lineY = 0, int extraPerGap = 0, int remainder = 0, bool fieldReverse = false, bool labelReverse = false)
+            int lineX = 0, int lineY = 0, int extraPerGap = 0, int remainder = 0, bool fieldReverse = false, bool labelReverse = false,
+            bool advanceMissingSpace = false)
         {
             int positionX = lineX;
             int positionY = lineY;
@@ -695,7 +694,7 @@ namespace ZPLRender
                     int x = orientation switch
                     {
                         'R' => fieldX + fieldHeight - positionY - monoBitmap.Height,
-                        'I' => fieldX + fieldWidth - positionX - monoBitmap.Width,
+                        'I' => fieldX - positionX - monoBitmap.Width,
                         'B' => fieldX + positionY - monoBitmap.Height,
                         _ => fieldX + positionX
                     };
@@ -703,8 +702,8 @@ namespace ZPLRender
                     {
                         'R' => fieldY + positionX,
                         'I' => fieldY + fieldHeight - positionY - monoBitmap.Height,
-                        'B' => fieldY - positionX, // - monoBitmap.Width + fieldWidth - positionX - monoBitmap.Width,
-                        _ => fieldY + positionY
+                        'B' => fieldY - positionX - monoBitmap.Width, //+ fieldWidth - positionX - monoBitmap.Width,
+                        _ => fieldY + positionY - fieldHeight
                     };
                     monoBitmap = orientation switch
                     {
@@ -728,45 +727,80 @@ namespace ZPLRender
 
                     int space = c.Space > 0 ? c.Space : font.Space;
 
-                    positionX += currentFontWidth + space;                    
+                    positionX += currentFontWidth + space*5;                    
+                }
+                else if (advanceMissingSpace)
+                {
+                    int glyphWidth = currentFontWidth > 0 ? currentFontWidth : font.Width * currentFontHeight / font.Height;
+                    positionX += glyphWidth + font.Space;
                 }
             }
         }
 
-        private static List<(string Text, bool Justifiable)> WrapText(string text, FieldBlock block, int step)
+        private static int BitmapCharacterAdvance(char character, LocalFont font, int glyphWidth)
+        {
+            if (font.Chars.TryGetValue(character.ToString(), out LocalFont.CharacterData? data))
+                return glyphWidth + (data.Space > 0 ? data.Space : font.Space);
+            if (character == ' ')
+                return glyphWidth + font.Space;
+            throw new ArgumentException($"Character '{character}' not found in font.");
+        }
+
+        private static int MeasureBitmapText(string text, LocalFont font, int glyphWidth)
+        {
+            int width = 0;
+            foreach (char character in text)
+                width += BitmapCharacterAdvance(character, font, glyphWidth);
+            return width;
+        }
+
+        private static List<(string Text, bool Justifiable)> WrapText(string text, FieldBlock block, LocalFont font, int glyphWidth)
         {
             List<(string, bool)> lines = [];
             string[] paragraphs = text.Replace("\\&", "\n").Split('\n');
             foreach (string paragraph in paragraphs)
             {
                 StringBuilder line = new();
+                int lineWidth = 0;
                 bool any = false;
                 void Flush(bool justifiable)
                 {
-                    lines.Add((line.ToString().TrimEnd(), justifiable));
+                    lines.Add((line.ToString(), justifiable));
                     line.Clear();
+                    lineWidth = 0;
                     any = true;
                 }
-                int Capacity() => Math.Max(1, (block.Width - (lines.Count > 0 ? block.HangingIndent : 0)) / step);
+                int Available() => Math.Max(0, block.Width - (lines.Count > 0 ? block.HangingIndent : 0));
                 foreach (string word in paragraph.Split(' ', StringSplitOptions.RemoveEmptyEntries))
                 {
-                    string w = word;
-                    int needed = line.Length == 0 ? w.Length : line.Length + 1 + w.Length;
-                    if (needed > Capacity() && line.Length > 0)
+                    if (line.Length > 0)
                     {
-                        Flush(true);
+                        int space = BitmapCharacterAdvance(' ', font, glyphWidth);
+                        if (lineWidth + space + MeasureBitmapText(word, font, glyphWidth) > Available())
+                        {
+                            Flush(true);
+                            if (lines.Count >= block.MaxLines) return lines;
+                        }
+                        else
+                        {
+                            line.Append(' ');
+                            lineWidth += space;
+                        }
                     }
-                    while (w.Length > Capacity())
+                    foreach (char character in word)
                     {
-                        int cap = Capacity();
-                        line.Append(w, 0, cap);
-                        w = w[cap..];
-                        Flush(false);
+                        int advance = BitmapCharacterAdvance(character, font, glyphWidth);
+                        if (line.Length > 0 && lineWidth + advance > Available())
+                        {
+                            Flush(false);
+                            if (lines.Count >= block.MaxLines) return lines;
+                        }
+                        line.Append(character);
+                        lineWidth += advance;
                     }
-                    if (line.Length > 0) line.Append(' ');
-                    line.Append(w);
                 }
                 if (line.Length > 0 || !any) Flush(false);
+                if (lines.Count >= block.MaxLines) return lines;
             }
             return lines;
         }

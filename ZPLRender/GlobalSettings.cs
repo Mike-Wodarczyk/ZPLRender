@@ -5,9 +5,7 @@ namespace ZPLRender
     internal sealed class GlobalSettings
     {
         internal ZPL2Bitmap Renderer { get; set; } = null!;
-
-        internal sealed record FieldBlock(int Width, int MaxLines, int LineSpacing, char Justification, int HangingIndent);
-
+      
         internal int CurrentFieldOriginX;
         internal int CurrentFieldOriginY;
         internal int CurrentFieldTextOriginX;

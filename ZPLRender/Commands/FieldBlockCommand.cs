@@ -4,7 +4,7 @@ namespace ZPLRender.Commands;
 
 internal sealed class FieldBlockCommand : ZPLCommandBase
 {
-    public override bool IsMatch(string command, GlobalSettings settings) => command.StartsWith("^FB", StringComparison.Ordinal);
+    public override bool IsMatch(string command, GlobalSettings settings) => command.StartsWith( settings.CurrentCommandPrefix + "FB", StringComparison.Ordinal);
 
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
@@ -36,6 +36,6 @@ internal sealed class FieldBlockCommand : ZPLCommandBase
             settings.RecipeErrors.Add($"Invalid ^FB command: {command}");
             return;
         }
-        settings.CurrentFieldBlock = new GlobalSettings.FieldBlock(blockWidth, maxLines, lineSpacing, justification, indent);
+        settings.CurrentFieldBlock = new FieldBlock(blockWidth, maxLines, lineSpacing, justification, indent);
     }
 }

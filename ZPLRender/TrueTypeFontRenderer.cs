@@ -7,7 +7,7 @@ public static class TrueTypeFontRenderer
 {
     private const int SamplesPerAxis = 4;
 
-    public static MonoBitmap Render(string text, string fontFilePath, float fontSizeInPoints)
+    public static MonoBitmap Render(string text, string fontFilePath, float fontSizeInPoints, FieldBlock? fieldBlock = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentException.ThrowIfNullOrWhiteSpace(fontFilePath);
@@ -20,10 +20,11 @@ public static class TrueTypeFontRenderer
             throw new FileNotFoundException("Font file was not found.", fontFilePath);
         }
 
-        return RenderFromFontBytes(text, File.ReadAllBytes(fontFilePath), fontSizeInPoints);
+        return RenderFromFontBytes(text, File.ReadAllBytes(fontFilePath), fontSizeInPoints, fieldBlock);
     }
 
-    public static MonoBitmap RenderFromFontBytes(string text, byte[] fontData, float fontSizeInPoints)
+    public static MonoBitmap RenderFromFontBytes(string text, byte[] fontData, float fontSizeInPoints,
+        FieldBlock? fieldBlock = null)
     {
         TrueTypeOutlineFont font = TrueTypeOutlineFont.Load(fontData);
         float scale = fontSizeInPoints * (96f / 72f) / font.UnitsPerEm;
@@ -33,54 +34,82 @@ public static class TrueTypeFontRenderer
             throw new InvalidDataException("Font has invalid vertical metrics.");
         }
 
+        if (fieldBlock is not null &&
+            (fieldBlock.Width < 0 || fieldBlock.MaxLines < 1 || fieldBlock.HangingIndent < 0 ||
+             !"LCRJ".Contains(fieldBlock.Justification)))
+        {
+            throw new ArgumentOutOfRangeException(nameof(fieldBlock), "Invalid field block settings.");
+        }
+
+        FieldBlock? block = fieldBlock is { Width: > 0 } ? fieldBlock : null;
+        List<BlockLine> lines = block is null
+            ? [.. text.Replace("\r", "").Split('\n').Select(line => new BlockLine(line, false))]
+            : WrapText(text, block, font, scale);
+        float lineStep = lineHeight + (block?.LineSpacing ?? 0);
         List<List<PointF>> contours = [];
-        float penX = 0;
-        float penY = font.Ascent * scale;
         float minX = 0;
         float minY = 0;
-        float maxX = 0;
+        float maxX = block?.Width ?? 0;
         float maxY = lineHeight;
-        int previousCodepoint = 0;
 
-        foreach (Rune rune in text.EnumerateRunes())
+        for (int lineIndex = 0; lineIndex < lines.Count; lineIndex++)
         {
-            int codepoint = rune.Value;
-            if (codepoint == '\r')
+            BlockLine line = lines[lineIndex];
+            float penX = 0;
+            float extraPerGap = 0;
+            if (block is not null)
             {
-                continue;
-            }
-            if (codepoint == '\n')
-            {
-                maxX = Math.Max(maxX, penX);
-                penX = 0;
-                penY += lineHeight;
-                maxY = Math.Max(maxY, penY - font.Ascent * scale + lineHeight);
-                previousCodepoint = 0;
-                continue;
-            }
-
-            int glyphIndex = font.GetGlyphIndex(codepoint);
-            if (previousCodepoint != 0)
-            {
-                penX += font.GetKerning(previousCodepoint, codepoint) * scale;
-            }
-
-            foreach (IReadOnlyList<TrueTypeOutlineFont.Point> sourceContour in font.GetGlyphContours(glyphIndex))
-            {
-                List<PointF> flattened = FlattenContour(sourceContour, penX, penY, scale);
-                if (flattened.Count >= 3)
+                float indent = lineIndex > 0 ? block.HangingIndent : 0;
+                float available = Math.Max(0, block.Width - indent);
+                float remaining = Math.Max(0, available - MeasureText(line.Text, font, scale));
+                penX = indent + (block.Justification switch
                 {
-                    minX = Math.Min(minX, flattened.Min(point => point.X));
-                    minY = Math.Min(minY, flattened.Min(point => point.Y));
-                    maxX = Math.Max(maxX, flattened.Max(point => point.X));
-                    maxY = Math.Max(maxY, flattened.Max(point => point.Y));
-                    contours.Add(flattened);
+                    'C' => remaining / 2,
+                    'R' => remaining,
+                    _ => 0
+                });
+                int gaps = line.Text.Count(character => character == ' ');
+                if (block.Justification == 'J' && line.Justifiable && gaps > 0)
+                {
+                    extraPerGap = remaining / gaps;
                 }
             }
 
-            penX += font.GetAdvanceWidth(glyphIndex) * scale;
-            maxX = Math.Max(maxX, penX);
-            previousCodepoint = codepoint;
+            float lineTop = lineIndex * lineStep;
+            float penY = lineTop + font.Ascent * scale;
+            minY = Math.Min(minY, lineTop);
+            maxY = Math.Max(maxY, lineTop + lineHeight);
+            int previousCodepoint = 0;
+            foreach (Rune rune in line.Text.EnumerateRunes())
+            {
+                int codepoint = rune.Value;
+                int glyphIndex = font.GetGlyphIndex(codepoint);
+                if (previousCodepoint != 0)
+                {
+                    penX += font.GetKerning(previousCodepoint, codepoint) * scale;
+                }
+
+                foreach (IReadOnlyList<TrueTypeOutlineFont.Point> sourceContour in font.GetGlyphContours(glyphIndex))
+                {
+                    List<PointF> flattened = FlattenContour(sourceContour, penX, penY, scale);
+                    if (flattened.Count >= 3)
+                    {
+                        minX = Math.Min(minX, flattened.Min(point => point.X));
+                        minY = Math.Min(minY, flattened.Min(point => point.Y));
+                        maxX = Math.Max(maxX, flattened.Max(point => point.X));
+                        maxY = Math.Max(maxY, flattened.Max(point => point.Y));
+                        contours.Add(flattened);
+                    }
+                }
+
+                penX += font.GetAdvanceWidth(glyphIndex) * scale;
+                if (codepoint == ' ')
+                {
+                    penX += extraPerGap;
+                }
+                maxX = Math.Max(maxX, penX);
+                previousCodepoint = codepoint;
+            }
         }
 
         int originX = checked(1 - (int)Math.Floor(minX));
@@ -163,6 +192,84 @@ public static class TrueTypeFontRenderer
 
         return bitmap;
     }
+
+    private static List<BlockLine> WrapText(string text, FieldBlock block, TrueTypeOutlineFont font, float scale)
+    {
+        List<BlockLine> lines = [];
+        string[] paragraphs = text.Replace("\r", "").Replace("\\&", "\n").Split('\n');
+        foreach (string paragraph in paragraphs)
+        {
+            StringBuilder line = new();
+            float lineWidth = 0;
+            int previousCodepoint = 0;
+            bool emitted = false;
+            void Flush(bool justifiable)
+            {
+                lines.Add(new BlockLine(line.ToString(), justifiable));
+                line.Clear();
+                lineWidth = 0;
+                previousCodepoint = 0;
+                emitted = true;
+            }
+            float Available() => Math.Max(0, block.Width - (lines.Count > 0 ? block.HangingIndent : 0));
+            float Advance(int codepoint) => (font.GetAdvanceWidth(font.GetGlyphIndex(codepoint)) +
+                (previousCodepoint == 0 ? 0 : font.GetKerning(previousCodepoint, codepoint))) * scale;
+
+            foreach (string word in paragraph.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (line.Length > 0)
+                {
+                    float separatorWidth = Advance(' ') + font.GetKerning(' ', Rune.GetRuneAt(word, 0).Value) * scale;
+                    if (lineWidth + separatorWidth + MeasureText(word, font, scale) > Available())
+                    {
+                        Flush(true);
+                        if (lines.Count >= block.MaxLines) return lines;
+                    }
+                    else
+                    {
+                        lineWidth += Advance(' ');
+                        line.Append(' ');
+                        previousCodepoint = ' ';
+                    }
+                }
+
+                foreach (Rune rune in word.EnumerateRunes())
+                {
+                    float advance = Advance(rune.Value);
+                    if (line.Length > 0 && lineWidth + advance > Available())
+                    {
+                        Flush(false);
+                        if (lines.Count >= block.MaxLines) return lines;
+                        advance = Advance(rune.Value);
+                    }
+                    line.Append(rune);
+                    lineWidth += advance;
+                    previousCodepoint = rune.Value;
+                }
+            }
+            if (line.Length > 0 || !emitted) Flush(false);
+            if (lines.Count >= block.MaxLines) return lines;
+        }
+        return lines;
+    }
+
+    private static float MeasureText(string text, TrueTypeOutlineFont font, float scale)
+    {
+        float width = 0;
+        int previousCodepoint = 0;
+        foreach (Rune rune in text.EnumerateRunes())
+        {
+            if (previousCodepoint != 0)
+            {
+                width += font.GetKerning(previousCodepoint, rune.Value) * scale;
+            }
+            width += font.GetAdvanceWidth(font.GetGlyphIndex(rune.Value)) * scale;
+            previousCodepoint = rune.Value;
+        }
+        return width;
+    }
+
+    private readonly record struct BlockLine(string Text, bool Justifiable);
 
     private static List<PointF> FlattenContour(
         IReadOnlyList<TrueTypeOutlineFont.Point> points,
