@@ -14,6 +14,12 @@ internal sealed class UpcCommand : ZPLCommandBase
         char printInterpretation = parts.Length > 2 && parts[2].Length > 0 ? parts[2][0] : 'Y';
         char interpretationAbove = parts.Length > 3 && parts[3].Length > 0 ? parts[3][0] : 'N';
         char printCheckDigit = parts.Length > 4 && parts[4].Length > 0 ? parts[4][0] : 'Y';
+
+        if (parts[1].Length == 0)
+        {
+            height = settings.CurrentBarcodeDefaultHeight;
+        }
+
         if (!"NRIB".Contains(orientation) ||
             (parts.Length > 1 && parts[1].Length > 0 &&
              (!int.TryParse(parts[1], out height) || height <= 0 || height > 9999)) ||

@@ -12,14 +12,14 @@ namespace ZPLRender
         {
             if (data.Length is not (11 or 12) || data.Any(digit => !char.IsAsciiDigit(digit)))
             {
-                throw new ArgumentException("UPC-A data must contain 11 or 12 digits.", nameof(data));
+                throw new ArgumentException($"UPC-A data must contain 11 or 12 digits. '{data}'.", nameof(data));
             }
 
             string digits = data[..11];
             char checkDigit = (char)('0' + CalculateCheckDigit(digits));
             if (data.Length == 12 && data[11] != checkDigit)
             {
-                throw new ArgumentException("The UPC-A check digit is invalid.", nameof(data));
+                throw new ArgumentException($"The UPC-A check digit is invalid expect {checkDigit} found {data[11]} in {data}.", nameof(data));
             }
 
             digits += checkDigit;

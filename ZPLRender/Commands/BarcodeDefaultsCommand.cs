@@ -9,9 +9,9 @@ internal sealed class BarcodeDefaultsCommand : ZPLCommandBase
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
         string[] parts = settings.SplitParameters(command, 3);
-        int narrowWidth = settings.CurrentInterleaved2of5NarrowWidth;
-        double wideRatio = settings.CurrentInterleaved2of5WideRatio;
-        int defaultHeight = settings.CurrentInterleaved2of5DefaultHeight;
+        int narrowWidth = settings.CurrentBarcodeDefaultBarWidth;
+        double wideRatio = settings.CurrentBarcodeDefaultSpaceRatio;
+        int defaultHeight = settings.CurrentBarcodeDefaultHeight;
         if (parts.Length > 3 ||
             (parts.Length > 0 && parts[0].Length > 0 &&
              (!int.TryParse(parts[0], out narrowWidth) || narrowWidth is < 1 or > 10)) ||
@@ -26,8 +26,8 @@ internal sealed class BarcodeDefaultsCommand : ZPLCommandBase
             return;
         }
 
-        settings.CurrentInterleaved2of5NarrowWidth = narrowWidth;
-        settings.CurrentInterleaved2of5WideRatio = wideRatio;
-        settings.CurrentInterleaved2of5DefaultHeight = defaultHeight;
+        settings.CurrentBarcodeDefaultBarWidth = narrowWidth;
+        settings.CurrentBarcodeDefaultSpaceRatio = wideRatio;
+        settings.CurrentBarcodeDefaultHeight = defaultHeight;
     }
 }

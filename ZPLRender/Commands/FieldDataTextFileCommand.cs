@@ -5,7 +5,7 @@ namespace ZPLRender.Commands;
 internal sealed class FieldDataTextFileCommand : ZPLCommandBase
 {
     public override bool IsMatch(string command, GlobalSettings settings) =>
-        command.StartsWith("^FD", StringComparison.Ordinal) && settings.Operation == "TextFile";
+        command.StartsWith("^FD", StringComparison.Ordinal) && settings.Operation == "TextFile"; // ^A@ command
 
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
@@ -16,6 +16,8 @@ internal sealed class FieldDataTextFileCommand : ZPLCommandBase
         {
             TrueTypeFontFile ttf = settings.TrueTypeFonts[settings.CurrentFont];
             MonoBitmap textBM = TrueTypeFontRenderer.RenderFromFontBytes(text, ttf.Bytes, settings.CurrentFontHeight > 0 ? settings.CurrentFontHeight : settings.DefaultFontHeight);
+            int x = settings.CurrentFieldTextOriginX;
+            int y = settings.CurrentFieldTextOriginY;
 
             if (settings.CurrentFontOrientation == 'R')
             {
@@ -28,9 +30,10 @@ internal sealed class FieldDataTextFileCommand : ZPLCommandBase
             else if (settings.CurrentFontOrientation == 'B')
             {
                 textBM.Rotate(180);
+                x -= textBM.Height;
             }
 
-            bitmap.Add(textBM, settings.CurrentFieldOriginX, settings.CurrentFieldOriginY);
+            bitmap.Add(textBM, x, y);
         }
 
     }

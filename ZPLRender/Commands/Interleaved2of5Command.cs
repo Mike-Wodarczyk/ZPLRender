@@ -10,7 +10,7 @@ internal sealed class Interleaved2of5Command : ZPLCommandBase
     {
         string[] parts = settings.SplitParameters(command, 3);
         char orientation = parts[0].Length > 0 ? parts[0][0] : settings.CurrentFieldOrientation;
-        int height = settings.CurrentInterleaved2of5DefaultHeight;
+        int height = settings.CurrentBarcodeDefaultHeight;
         char printInterpretation = parts.Length > 2 && parts[2].Length > 0 ? parts[2][0] : 'Y';
         char interpretationAbove = parts.Length > 3 && parts[3].Length > 0 ? parts[3][0] : 'N';
         char addCheckDigit = parts.Length > 4 && parts[4].Length > 0 ? parts[4][0] : 'N';

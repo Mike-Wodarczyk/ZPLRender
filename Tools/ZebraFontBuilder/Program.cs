@@ -1,10 +1,5 @@
-using System;
-using System.Collections.Generic;
 using System.Drawing;
-using System.IO;
-using System.Linq;
 using System.Text.Json;
-using MonochromeBitmap;
 
 namespace ZebraFontBuilder
 {
@@ -17,7 +12,7 @@ namespace ZebraFontBuilder
         public int Height { get; set; }
         public int XOffset { get; set; }
         public int YOffset { get; set; }
-        public byte[] Data { get; set; }
+        public required byte[] Data { get; set; }
     }
 
     internal static class Program
@@ -92,10 +87,13 @@ namespace ZebraFontBuilder
                 y = g.Y
             }).ToArray();
             Directory.CreateDirectory(Path.GetDirectoryName(OutputJson) ?? ".");
-            File.WriteAllText(OutputJson, JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(OutputJson, JsonSerializer.Serialize(manifest, JsonSerializerOptions));
 
             Console.WriteLine($"Wrote {OutputFnt} ({glyphs.Count} glyphs) and {OutputJson}");
         }
+
+        static readonly JsonSerializerOptions JsonSerializerOptions = new() { WriteIndented = true };
+
 
         private static string FindRepoRoot()
         {
@@ -104,7 +102,7 @@ namespace ZebraFontBuilder
             for (int i = 0; i < 8; i++)
             {
                 if (dir == null) break;
-                if (dir.GetFiles("ZPLRender.slnx").Any() || dir.GetDirectories(".git").Any()) return dir.FullName;
+                if (dir.GetFiles("ZPLRender.slnx").Length != 0 || dir.GetDirectories(".git").Length != 0) return dir.FullName;
                 dir = dir.Parent;
             }
             return AppContext.BaseDirectory;
@@ -130,7 +128,7 @@ namespace ZebraFontBuilder
         private static List<(int top, int bottom)> DetectRows(bool[,] mono)
         {
             int h = mono.GetLength(0);
-            int w = mono.GetLength(1);
+            //int w = mono.GetLength(1);
             var rows = new List<(int, int)>();
             int y = 0;
             while (y < h)
@@ -179,7 +177,7 @@ namespace ZebraFontBuilder
 
         private static int ComputeRowBaseline(bool[,] mono, (int top, int bottom) row, List<(int left, int right)> segments)
         {
-            int baseline = row.top; // default
+            //int baseline = row.top; // default
             int maxBottom = int.MinValue;
             foreach (var seg in segments)
             {

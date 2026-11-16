@@ -53,42 +53,43 @@ namespace ZPLRender.Test
 ^FT9,200
 ^XGR:SMILE.BMP,2,2^FS
 
-^LRY
+
 ^FO200,11
 ^GB10,190,10^FS
 ^FT200,170
-^A@B,20,0,CON000.FNT
-^FDTest Company^FS
-^LRN
+^FXLRY
+^FXA@B,20,0,CON000.FNT
+^FXFDTest Company^FS
+^FXLRN
 
 
-^FT157,1190^A0B,45^FX,0,CON000.FNT
-^FB950,3,0
+^FT157,1190^A@B,45,0,CON000.FNT
+^FX950,3,0
 ^FDMy Product to cure world ills.^FS
 
 ^FT245,1190^A@B,34,0,CON000.FNT
 ^FDSKU:^FS
-^FT249,1040^A@B,70,0,CON000.FNT
+^FT249,1040^A@B,50,0,CON000.FNT
 ^FDZ123B456^FS
 
 
 ^BY3,2,121^FT744,590
-^BUB,,Y,N
-^FD0153632234^FS
+^BUB,121,Y,N
+^FD015363223485^FS
 
 ^FT778,1062^A@B,36,0,CON000.FNT
 ^FB280,1,0,C
-^FD10253632238^FS
+^FD102536322383^FS
 
 ^BY3,3,121
-^FT744,1090^BCB,,N,N,N,A
-^FD10253632238^FS
+^FT744,1090^BCB,121,N,N,N,A
+^FD102536322383^FS
 
 ^FO616,700^GB135,450,8^FS
 
 ^FT481,1190^A@B,34,0,CON000.FNT
 ^FDLot#:^FS
-^FT497,1040^A@B,80,0,CON000.FNT
+^FT497,1040^A@B,60,0,CON000.FNT
 ^FDABC123^FS
 
 ^FT543,1190^A@B,34,0,CON000.FNT
@@ -139,12 +140,31 @@ namespace ZPLRender.Test
             ^XZ";
 
 
+            zpl = @$"^XA           
+
+^FO200,11
+^GB10,190,10^FS
+^FT220,170
+^LRY
+^A@B,20,0,CON000.FNT
+^FDTest Company^FS
+^LRN
+^PQ1
+            ^XZ";
+
+
+
             ZPL2Bitmap zpl2Bitmap = new();
-            MonoBitmap bitmap = zpl2Bitmap.Render(zpl, 812, 1218);
+            MonoBitmap bitmap = zpl2Bitmap.Render(zpl, 820, 1225);
+
 
             if (!string.IsNullOrEmpty(TestSettings.ImageOutputPath))
                 bitmap.SavePng(Path.Combine(TestSettings.ImageOutputPath,@"ComplexRecipe_Test.png"));
 
+            if (zpl2Bitmap.AnyErrors)
+            {
+                Assert.Fail(string.Join(',', zpl2Bitmap.Errors));
+            }
 
         }
 

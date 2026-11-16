@@ -4,7 +4,7 @@ namespace ZPLRender.Commands;
 
 internal sealed class FieldOriginCommand : ZPLCommandBase
 {
-    public override bool IsMatch(string command, GlobalSettings settings) => command.StartsWith("^FO", StringComparison.Ordinal);
+    public override bool IsMatch(string command, GlobalSettings settings) => command.StartsWith(settings.CurrentCommandPrefix + "FO", StringComparison.Ordinal);
 
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {

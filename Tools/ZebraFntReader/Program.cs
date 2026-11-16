@@ -1,11 +1,16 @@
 using System;
 using System.IO;
 using System.Text;
+using System.Text.Json;
 
 namespace ZebraFntReader
 {
     internal static class Program
     {
+
+        readonly static JsonSerializerOptions JsonSerializerOptions = new() { WriteIndented = true };
+
+
         private static int Main(string[] args)
         {
             if (args.Length == 0)
@@ -26,8 +31,7 @@ namespace ZebraFntReader
                     using var br = new BinaryReader(fs);
                     var doc = ReadFnt(br);
                     var jsonDoc = ToJsonDocument(doc);
-                    var options = new System.Text.Json.JsonSerializerOptions { WriteIndented = true };
-                    var json = System.Text.Json.JsonSerializer.Serialize(jsonDoc, options);
+                    var json = System.Text.Json.JsonSerializer.Serialize(jsonDoc, JsonSerializerOptions);
                     File.WriteAllText(outPath, json);
                     Console.WriteLine($"Wrote JSON to {outPath}");
                     return 0;
@@ -68,6 +72,11 @@ namespace ZebraFntReader
             Console.Out.WriteLine($"Magic: {doc.Magic}");
             Console.Out.WriteLine($"StartAscii: {doc.StartAscii}");
             Console.Out.WriteLine();
+            if (doc.Glyphs is null)
+            {
+                Console.Out.WriteLine("No glyphs");
+                return;
+            }
             foreach (var g in doc.Glyphs)
             {
                 string ch = (g.Code >= 32 && g.Code <= 126) ? ((char)g.Code).ToString() : "";
@@ -129,17 +138,19 @@ namespace ZebraFntReader
                 });
             }
 
-            doc.Glyphs = glyphs.ToArray();
+            doc.Glyphs = [.. glyphs];
             return doc;
         }
 
         private static JsonDocument ToJsonDocument(FontDocument doc)
         {
-            var j = new JsonDocument();
-            j.Magic = doc.Magic;
-            j.StartAscii = doc.StartAscii;
+            var j = new JsonDocument
+            {
+                Magic = doc.Magic,
+                StartAscii = doc.StartAscii
+            };
             var list = new System.Collections.Generic.List<JsonGlyph>();
-            foreach (var g in doc.Glyphs ?? Array.Empty<FontGlyph>())
+            foreach (var g in doc.Glyphs ?? [])
             {
                 var ch = CodeToCharString(g.Code);
                 list.Add(new JsonGlyph
@@ -152,13 +163,13 @@ namespace ZebraFntReader
                     Bitmap = g.Bitmap
                 });
             }
-            j.Glyphs = list.ToArray();
+            j.Glyphs = [.. list];
             return j;
         }
 
         private static void WriteFntFromJson(JsonDocument doc, string outFnt)
         {
-            var glyphs = doc.Glyphs ?? Array.Empty<JsonGlyph>();
+            var glyphs = doc.Glyphs ?? [];
             int glyphCount = glyphs.Length;
             int startAscii = doc.StartAscii;
 
@@ -215,8 +226,8 @@ namespace ZebraFntReader
             public int Height { get; set; }
             public int XOffset { get; set; }
             public int YOffset { get; set; }
-            public byte[] Data { get; set; } = Array.Empty<byte>();
-            public string[] Bitmap { get; set; } = Array.Empty<string>();
+            public byte[] Data { get; set; } = [];
+            public string[] Bitmap { get; set; } = [];
         }
 
         private class JsonDocument
@@ -233,7 +244,7 @@ namespace ZebraFntReader
             public int Height { get; set; }
             public int XOffset { get; set; }
             public int YOffset { get; set; }
-            public string[] Bitmap { get; set; } = Array.Empty<string>();
+            public string[] Bitmap { get; set; } = [];
         }
 
         private static string CodeToCharString(int code)
@@ -247,7 +258,7 @@ namespace ZebraFntReader
             if (string.IsNullOrEmpty(s)) return 0;
             if (s.StartsWith("\\u", StringComparison.OrdinalIgnoreCase))
             {
-                var hex = s.Substring(2);
+                var hex = s[2..];
                 if (int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out var v)) return v;
                 return 0;
             }

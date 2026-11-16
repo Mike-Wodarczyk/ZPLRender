@@ -1,6 +1,7 @@
 ﻿using MonochromeBitmap;
 using System.Reflection;
 using System.Text;
+using System.Xml;
 using FieldBlock = ZPLRender.GlobalSettings.FieldBlock;
 
 namespace ZPLRender
@@ -35,9 +36,9 @@ namespace ZPLRender
         private bool CurrentInterleaved2of5PrintInterpretation { get => Settings.CurrentInterleaved2of5PrintInterpretation; set => Settings.CurrentInterleaved2of5PrintInterpretation = value; }
         private bool CurrentInterleaved2of5InterpretationAbove { get => Settings.CurrentInterleaved2of5InterpretationAbove; set => Settings.CurrentInterleaved2of5InterpretationAbove = value; }
         private bool CurrentInterleaved2of5AddCheckDigit { get => Settings.CurrentInterleaved2of5AddCheckDigit; set => Settings.CurrentInterleaved2of5AddCheckDigit = value; }
-        private int CurrentInterleaved2of5NarrowWidth { get => Settings.CurrentInterleaved2of5NarrowWidth; set => Settings.CurrentInterleaved2of5NarrowWidth = value; }
-        private double CurrentInterleaved2of5WideRatio { get => Settings.CurrentInterleaved2of5WideRatio; set => Settings.CurrentInterleaved2of5WideRatio = value; }
-        private int CurrentInterleaved2of5DefaultHeight { get => Settings.CurrentInterleaved2of5DefaultHeight; set => Settings.CurrentInterleaved2of5DefaultHeight = value; }
+        private int CurrentInterleaved2of5NarrowWidth { get => Settings.CurrentBarcodeDefaultBarWidth; set => Settings.CurrentBarcodeDefaultBarWidth = value; }
+        private double CurrentInterleaved2of5WideRatio { get => Settings.CurrentBarcodeDefaultSpaceRatio; set => Settings.CurrentBarcodeDefaultSpaceRatio = value; }
+        private int CurrentInterleaved2of5DefaultHeight { get => Settings.CurrentBarcodeDefaultHeight; set => Settings.CurrentBarcodeDefaultHeight = value; }
         private int CurrentDataMatrixModuleSize { get => Settings.CurrentDataMatrixModuleSize; set => Settings.CurrentDataMatrixModuleSize = value; }
         private int CurrentDataMatrixColumns { get => Settings.CurrentDataMatrixColumns; set => Settings.CurrentDataMatrixColumns = value; }
         private int CurrentDataMatrixRows { get => Settings.CurrentDataMatrixRows; set => Settings.CurrentDataMatrixRows = value; }
@@ -199,9 +200,9 @@ namespace ZPLRender
 
             if (font != null)
             {
-                DrawText(canvas, text, font, settings.CurrentFieldOriginX, settings.CurrentFieldOriginY,
+                DrawText(canvas, text, font, settings.CurrentFieldTextOriginX, settings.CurrentFieldTextOriginY,
                     settings.CurrentFontWidth, settings.CurrentFontHeight, settings.CurrentFontOrientation,
-                    settings.CurrentFieldBlock, settings.CurrentFieldReverse);
+                    settings.CurrentFieldBlock, settings.CurrentFieldReverse, settings.CurrentLabelReverse);
             }
         }
 
@@ -237,7 +238,7 @@ namespace ZPLRender
                                     runWidth, CurrentBarcodeHeight);
                                 break;
                             case 'B':
-                                canvas.FillRect(CurrentFieldOriginX, CurrentFieldOriginY + totalWidth - position - runWidth,
+                                canvas.FillRect(CurrentFieldOriginX - CurrentBarcodeHeight, CurrentFieldOriginY - position - runWidth,
                                     CurrentBarcodeHeight, runWidth);
                                 break;
                         }
@@ -267,7 +268,7 @@ namespace ZPLRender
             int barTop = CurrentUPCPrintInterpretation && CurrentUPCInterpretationAbove
                 ? Zebra0Digits.Value['0'].Height + textGap
                 : 0;
-            int barHeight = CurrentBarcodeHeight + guardExtension * moduleWidth;
+            int barHeight = Settings.CurrentBarcodeDefaultHeight + guardExtension * moduleWidth;
             int textHeight = CurrentUPCPrintInterpretation
                 ? digits.Max(digit => Zebra0Digits.Value[digit].YOffset + Zebra0Digits.Value[digit].Height)
                 : 0;
@@ -311,7 +312,23 @@ namespace ZPLRender
                 _ => barcode
             };
 
-            canvas.Add(barcode, CurrentFieldOriginX, CurrentFieldOriginY);
+            int x = CurrentBarcodeOrientation switch
+            {
+                'R' => CurrentFieldOriginX,
+                'I' => CurrentFieldOriginX,
+                'B' => CurrentFieldOriginX  - barHeight,
+                _ => CurrentFieldOriginX
+            };
+
+            int y = CurrentBarcodeOrientation switch
+            {
+                'R' => CurrentFieldOriginY,
+                'I' => CurrentFieldOriginY,
+                'B' => CurrentFieldOriginY  - barcode.Height,
+                _ => CurrentFieldOriginY
+            };
+
+            canvas.Add(barcode, x, y);
         }
 
         internal void DrawEAN13(MonoBitmap canvas, string data)
@@ -547,13 +564,13 @@ namespace ZPLRender
                 'B' => image.Rotate(270),
                 _ => image
             };
-            if (Settings.CurrentFieldReverse)
+            if (Settings.CurrentLabelReverse)
             {
-                canvas.Xor(image, CurrentFieldOriginX, CurrentFieldOriginY);
+                canvas.Xor(image, CurrentFieldOriginX, CurrentFieldOriginY - image.Height);  // origin is lower left
             }
             else
             {
-                canvas.Add(image, CurrentFieldOriginX, CurrentFieldOriginY);
+                canvas.Add(image, CurrentFieldOriginX, CurrentFieldOriginY - image.Height);  // origin is lower left
             }
         }
 
@@ -593,15 +610,17 @@ namespace ZPLRender
                 };
         }
 
-        private static void DrawText(MonoBitmap canvas, string text, LocalFont font, int currentFieldOriginX, int currentFieldOriginY, int currentFontWidth, int currentFontHeight, char currentFontOrientation, FieldBlock? block = null, bool reverse = false)
+        private static void DrawText(MonoBitmap canvas, string text, LocalFont font, int currentFieldOriginX, 
+            int currentFieldOriginY, int currentFontWidth, int currentFontHeight, 
+            char currentFontOrientation, FieldBlock? block = null, bool fieldReverse = false, bool labelReverse = false)
         {
             int stepDistanceX = currentFontWidth > 0 ? currentFontWidth + 1 : font.Width + 1;
             int textHeight = currentFontHeight > 0 ? currentFontHeight : font.Height;
             if (block == null || block.Width <= 0)
             {
                 int fieldWidth = Math.Max(1, text.Length * stepDistanceX);
-                DrawLine(canvas, text, font, currentFieldOriginX, currentFieldOriginY, currentFontWidth, currentFontHeight,
-                    stepDistanceX, 0, currentFontOrientation, fieldWidth, textHeight, reverse: reverse);
+                RenderLineOfText(canvas, text, font, currentFieldOriginX, currentFieldOriginY, currentFontWidth, currentFontHeight,
+                    stepDistanceX, 0, currentFontOrientation, fieldWidth, textHeight, fieldReverse: fieldReverse, labelReverse: labelReverse);
                 return;
             }
 
@@ -634,14 +653,14 @@ namespace ZPLRender
                         break;
                 }
                 int y = lineIndex * lineHeight;
-                DrawLine(canvas, line, font, currentFieldOriginX, currentFieldOriginY, currentFontWidth, currentFontHeight,
-                    stepDistanceX, 0, currentFontOrientation, block.Width, fieldHeight, x, y, extraPerGap, remainder, reverse);
+                RenderLineOfText(canvas, line, font, currentFieldOriginX, currentFieldOriginY, currentFontWidth, currentFontHeight,
+                    stepDistanceX, 0, currentFontOrientation, block.Width, fieldHeight, x, y, extraPerGap, remainder, fieldReverse, labelReverse);
             }
         }
 
-        private static void DrawLine(MonoBitmap canvas, string text, LocalFont font, int fieldX, int fieldY, int currentFontWidth,
+        private static void RenderLineOfText(MonoBitmap canvas, string text, LocalFont font, int fieldX, int fieldY, int currentFontWidth,
             int currentFontHeight, int stepDistanceX, int stepDistanceY, char orientation, int fieldWidth, int fieldHeight,
-            int lineX = 0, int lineY = 0, int extraPerGap = 0, int remainder = 0, bool reverse = false)
+            int lineX = 0, int lineY = 0, int extraPerGap = 0, int remainder = 0, bool fieldReverse = false, bool labelReverse = false)
         {
             int positionX = lineX;
             int positionY = lineY;
@@ -654,6 +673,7 @@ namespace ZPLRender
                 }
                 if (text[i] != ' ' || font.Chars.ContainsKey(" "))
                 {
+                    LocalFont.CharacterData c =  font.Chars[text.Substring(i, 1)];
                     MonoBitmap monoBitmap = font.GetRenderedChar(text.Substring(i, 1));
 
                     if (currentFontWidth <= 0 && currentFontHeight > 0)
@@ -676,14 +696,14 @@ namespace ZPLRender
                     {
                         'R' => fieldX + fieldHeight - positionY - monoBitmap.Height,
                         'I' => fieldX + fieldWidth - positionX - monoBitmap.Width,
-                        'B' => fieldX + positionY,
+                        'B' => fieldX + positionY - monoBitmap.Height,
                         _ => fieldX + positionX
                     };
                     int y = orientation switch
                     {
                         'R' => fieldY + positionX,
                         'I' => fieldY + fieldHeight - positionY - monoBitmap.Height,
-                        'B' => fieldY + fieldWidth - positionX - monoBitmap.Width,
+                        'B' => fieldY - positionX, // - monoBitmap.Width + fieldWidth - positionX - monoBitmap.Width,
                         _ => fieldY + positionY
                     };
                     monoBitmap = orientation switch
@@ -693,7 +713,11 @@ namespace ZPLRender
                         'B' => monoBitmap.Rotate(270),
                         _ => monoBitmap
                     };
-                    if (reverse)
+                    if (fieldReverse)
+                    {
+                        monoBitmap.Invert();
+                    }
+                    if (labelReverse)
                     {
                         canvas.Xor(monoBitmap, x, y);
                     }
@@ -701,9 +725,11 @@ namespace ZPLRender
                     {
                         canvas.Add(monoBitmap, x, y);
                     }
+
+                    int space = c.Space > 0 ? c.Space : font.Space;
+
+                    positionX += currentFontWidth + space;                    
                 }
-                positionX += stepDistanceX;
-                positionY += stepDistanceY;
             }
         }
 

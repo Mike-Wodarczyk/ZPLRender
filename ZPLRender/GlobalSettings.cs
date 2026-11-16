@@ -10,6 +10,8 @@ namespace ZPLRender
 
         internal int CurrentFieldOriginX;
         internal int CurrentFieldOriginY;
+        internal int CurrentFieldTextOriginX;
+        internal int CurrentFieldTextOriginY;
         internal char CurrentCommandPrefix = '^';
         internal char CurrentControlPrefix = '~';
         internal char CurrentDelimiter = ',';
@@ -19,6 +21,7 @@ namespace ZPLRender
         internal string CurrentFontFile = "";
         internal string CurrentFont = "0";
         internal char CurrentFieldOrientation = 'N';
+        internal bool CurrentLabelReverse;
         internal bool CurrentFieldReverse;
         internal char? CurrentFieldHexIndicator;
         internal char CurrentFontOrientation = 'N';
@@ -38,9 +41,9 @@ namespace ZPLRender
         internal bool CurrentInterleaved2of5PrintInterpretation = true;
         internal bool CurrentInterleaved2of5InterpretationAbove;
         internal bool CurrentInterleaved2of5AddCheckDigit;
-        internal int CurrentInterleaved2of5NarrowWidth = 2;
-        internal double CurrentInterleaved2of5WideRatio = 3;
-        internal int CurrentInterleaved2of5DefaultHeight = 10;
+        internal int CurrentBarcodeDefaultBarWidth = 2;
+        internal double CurrentBarcodeDefaultSpaceRatio = 3;
+        internal int CurrentBarcodeDefaultHeight = 10;
         internal int CurrentDataMatrixModuleSize = 10;
         internal int CurrentDataMatrixColumns;
         internal int CurrentDataMatrixRows;

@@ -10,7 +10,7 @@ internal sealed class Code128Command : ZPLCommandBase
     {
         string[] parts = settings.SplitParameters(command, 3);
         char orientation = parts[0].Length > 0 ? parts[0][0] : settings.CurrentFieldOrientation;
-        int height = 10;
+        int height = 0;
         if (!"NRIB".Contains(orientation) ||
             (parts.Length > 1 && parts[1].Length > 0 &&
              (!int.TryParse(parts[1], out height) || height <= 0)))
@@ -20,7 +20,7 @@ internal sealed class Code128Command : ZPLCommandBase
         }
 
         settings.CurrentBarcodeOrientation = orientation;
-        settings.CurrentBarcodeHeight = height;
+        settings.CurrentBarcodeHeight = height == 0 ? settings.CurrentBarcodeDefaultHeight : height;
         settings.Operation = "Barcode";
     }
 }

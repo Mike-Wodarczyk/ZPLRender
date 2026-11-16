@@ -21,7 +21,7 @@ internal sealed class GraphicBoxCommand : ZPLCommandBase
             MonoBitmap target = bitmap;
             int originX = settings.CurrentFieldOriginX;
             int originY = settings.CurrentFieldOriginY;
-            if (settings.CurrentFieldReverse)
+            if (settings.CurrentLabelReverse)
             {
                 if (width <= 0 || height <= 0)
                 {
@@ -35,7 +35,7 @@ internal sealed class GraphicBoxCommand : ZPLCommandBase
             target.FillRect(originX, originY, borderWidth, height);
             target.FillRect(originX + width - borderWidth, originY, borderWidth, height);
             target.FillRect(originX, originY + height - borderWidth, width, borderWidth);
-            if (settings.CurrentFieldReverse)
+            if (settings.CurrentLabelReverse)
             {
                 bitmap.Xor(target, settings.CurrentFieldOriginX, settings.CurrentFieldOriginY);
             }

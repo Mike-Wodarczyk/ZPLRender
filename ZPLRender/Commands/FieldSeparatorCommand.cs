@@ -9,6 +9,6 @@ internal sealed class FieldSeparatorCommand : ZPLCommandBase
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
         settings.CurrentFieldBlock = null;
-        settings.CurrentFieldReverse = false;
+        // settings.CurrentFieldReverse = false;
     }
 }
