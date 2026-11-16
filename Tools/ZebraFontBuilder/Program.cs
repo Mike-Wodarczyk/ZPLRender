@@ -1,11 +1,13 @@
 using System.Drawing;
+using System.Runtime.Intrinsics.X86;
+using System.Text;
 using System.Text.Json;
 
 namespace ZebraFontBuilder
 {
     internal class GlyphEntry
     {
-        public int Code { get; set; }
+        required public string Code { get; set; }
         public int X { get; set; }
         public int Y { get; set; }
         public int Width { get; set; }
@@ -23,6 +25,13 @@ namespace ZebraFontBuilder
         private const string OutputJson = "ZPLRender.Test/Assets/Zebra0.json";
         private const int StartAscii = 32; // map first glyph to ASCII 32 by default
 
+
+private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W X Y Z
+            a b c d e f g h i j k l m n o p q r s t u v w x y z
+0 1 2 3 4 5 6 7 8 9 ! @ # $ % & * ( ) { } [ ] : "" ; ' < > , . ? / | \ - + _ = ~ ` ^";
+
+
+
         private static void Main(string[] args)
         {
             string repoRoot = AppContext.BaseDirectory;
@@ -39,16 +48,27 @@ namespace ZebraFontBuilder
 
             var rows = DetectRows(mono);
             var glyphs = new List<GlyphEntry>();
-            int code = StartAscii;
+            string[] codes = charOrder.Split([' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+            int code = 0;
             foreach (var row in rows)
             {
                 var segments = SegmentRow(mono, row);
                 // compute baseline in row: bottommost pixel index across segments
-                int rowBaseline = ComputeRowBaseline(mono, row, segments);
+                List<(int left, int right)> nonDescenders = [];
+                int charOffset = 0;
+                foreach(var seg in segments)
+                {
+                    string s = codes[code + charOffset];
+                    charOffset++;
+                    if ("gjpqyQ@${}()[];\\/|_".Contains(s)) continue; // descender
+                    nonDescenders.Add(seg);
+                }
+
+                int rowBaseline = ComputeRowBaseline(mono, row, nonDescenders);
 
                 foreach (var seg in segments)
                 {
-                    var g = ExtractGlyph(mono, seg, row, rowBaseline, code);
+                    var g = ExtractGlyph(mono, seg, row, rowBaseline, codes[code]);
                     glyphs.Add(g);
                     code++;
                 }
@@ -65,7 +85,7 @@ namespace ZebraFontBuilder
 
                 foreach (var g in glyphs)
                 {
-                    bw.Write((byte)g.Code);
+                    bw.Write((byte)Encoding.ASCII.GetBytes(g.Code)[0]);
                     bw.Write((byte)g.Width);
                     bw.Write((byte)g.Height);
                     bw.Write((sbyte)g.XOffset);
@@ -162,7 +182,11 @@ namespace ZebraFontBuilder
                 while (x < w && IsColEmptyInRow(mono, x, row)) x++;
                 if (x >= w) break;
                 int left = x;
-                while (x < w && !IsColEmptyInRow(mono, x, row)) x++;
+                while (x < w && !IsColEmptyInRow(mono, x, row) 
+                    && (x + 1) < w && !IsColEmptyInRow(mono, x+1, row)
+                    && (x + 2) < w && !IsColEmptyInRow(mono, x + 2, row)
+                    && (x + 3) < w && !IsColEmptyInRow(mono, x + 3, row)
+                    ) x++;
                 int right = x - 1;
                 segments.Add((left, right));
             }
@@ -180,7 +204,7 @@ namespace ZebraFontBuilder
             //int baseline = row.top; // default
             int maxBottom = int.MinValue;
             foreach (var seg in segments)
-            {
+            {                
                 int bottommost = FindBottommostInSegment(mono, row, seg);
                 if (bottommost > maxBottom) maxBottom = bottommost;
             }
@@ -197,7 +221,7 @@ namespace ZebraFontBuilder
             return int.MinValue;
         }
 
-        private static GlyphEntry ExtractGlyph(bool[,] mono, (int left, int right) seg, (int top, int bottom) row, int rowBaseline, int code)
+        private static GlyphEntry ExtractGlyph(bool[,] mono, (int left, int right) seg, (int top, int bottom) row, int rowBaseline, string code)
         {
             // find glyph bounding box within seg (trim top/bottom white)
             int top = row.top; int bottom = row.bottom;
