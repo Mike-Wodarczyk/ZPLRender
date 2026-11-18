@@ -15,20 +15,39 @@ namespace ZebraFontBuilder
         public int XOffset { get; set; }
         public int YOffset { get; set; }
         public required byte[] Data { get; set; }
+
+        public string[] BytesAsText()
+        {
+            List<string> strings = [];
+            var sb = new StringBuilder();            
+            for(int y = 0; y < Height; y++)
+            {
+                for (int x = 0; x < Width; x++)
+                {
+                    int byteIndex = y * ((Width + 7) / 8) + (x / 8);
+                    int bitIndex = 7 - (x % 8);
+                    bool isSet = (Data[byteIndex] & (1 << bitIndex)) != 0;
+                    sb.Append(isSet ? '1' : '0');
+                }
+                strings.Add(sb.ToString());
+                sb.Clear();
+            }           
+            return strings.ToArray();
+        }
     }
 
     internal static class Program
     {
         // Defaults
-        private const string DefaultPng = @"Fonts\Zebra0.png";
-        private const string OutputFnt = "ZPLRender.Test/Assets/Zebra0.fnt";
-        private const string OutputJson = "ZPLRender.Test/Assets/Zebra0.json";
+        private const string DefaultPng = @"ZPLRender.Test\Assets\Zebra_0.png";
+        private const string OutputFnt = @"ZPLRender.Test\Assets\Zebra_0.fnt";
+        private const string OutputJson = @"ZPLRender.Test\Assets\Zebra_0.json";
         private const int StartAscii = 32; // map first glyph to ASCII 32 by default
 
 
 private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W X Y Z
             a b c d e f g h i j k l m n o p q r s t u v w x y z
-0 1 2 3 4 5 6 7 8 9 ! @ # $ % & * ( ) { } [ ] : "" ; ' < > , . ? / | \ - + _ = ~ ` ^";
+0 1 2 3 4 5 6 7 8 9 ! @ # $ % & * ( ) { } [ ] : "" ; ' < > , . ? / | - + _ = ^";
 
 
 
@@ -104,7 +123,8 @@ private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W
                 xOffset = g.XOffset,
                 yOffset = g.YOffset,
                 x = g.X,
-                y = g.Y
+                y = g.Y,
+                bytes = g.BytesAsText()
             }).ToArray();
             Directory.CreateDirectory(Path.GetDirectoryName(OutputJson) ?? ".");
             File.WriteAllText(OutputJson, JsonSerializer.Serialize(manifest, JsonSerializerOptions));
@@ -112,7 +132,8 @@ private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W
             Console.WriteLine($"Wrote {OutputFnt} ({glyphs.Count} glyphs) and {OutputJson}");
         }
 
-        static readonly JsonSerializerOptions JsonSerializerOptions = new() { WriteIndented = true };
+        static readonly JsonSerializerOptions JsonSerializerOptions = new() { WriteIndented = true,
+           };
 
 
         private static string FindRepoRoot()
@@ -182,10 +203,14 @@ private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W
                 while (x < w && IsColEmptyInRow(mono, x, row)) x++;
                 if (x >= w) break;
                 int left = x;
-                while (x < w && !IsColEmptyInRow(mono, x, row) 
-                    && (x + 1) < w && !IsColEmptyInRow(mono, x+1, row)
-                    && (x + 2) < w && !IsColEmptyInRow(mono, x + 2, row)
-                    && (x + 3) < w && !IsColEmptyInRow(mono, x + 3, row)
+
+
+                while ( (x+3) < w && 
+                     (    !IsColEmptyInRow(mono, x, row) 
+                       || !IsColEmptyInRow(mono, x+1, row)
+                       || !IsColEmptyInRow(mono, x + 2, row)
+                       || !IsColEmptyInRow(mono, x + 3, row)
+                       )
                     ) x++;
                 int right = x - 1;
                 segments.Add((left, right));
