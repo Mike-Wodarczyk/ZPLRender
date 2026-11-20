@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Runtime.Intrinsics.X86;
 using System.Text;
 using System.Text.Json;
+using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace ZebraFontBuilder
 {
@@ -39,9 +40,9 @@ namespace ZebraFontBuilder
     internal static class Program
     {
         // Defaults
-        private const string DefaultPng = @"ZPLRender.Test\Assets\Zebra_0.png";
-        private const string OutputFnt = @"ZPLRender.Test\Assets\Zebra_0.fnt";
-        private const string OutputJson = @"ZPLRender.Test\Assets\Zebra_0.json";
+        private const string DefaultPng = @"ZPLRender.Test\Assets\Zebra_P.png";
+        private const string OutputFntSample = @"ZPLRender.Test\Assets\Zebra_P.fnt";
+        private const string OutputJsonSample = @"ZPLRender.Test\Assets\Zebra_P.json";
         private const int StartAscii = 32; // map first glyph to ASCII 32 by default
 
 
@@ -53,83 +54,107 @@ private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W
 
         private static void Main(string[] args)
         {
-            string repoRoot = AppContext.BaseDirectory;
-            // Allow override
-            string pngPath = args.Length > 0 ? args[0] : Path.Combine(FindRepoRoot(), DefaultPng);
-            if (!File.Exists(pngPath))
-            {
-                Console.Error.WriteLine($"Input PNG not found: {pngPath}");
-                return;
-            }
+            List<string> suffixes = ["0", "B", "D", "E", "F", "G", "H", "P", "Q", "R", "S", "T", "U", "V", "CON000", "CON001"];
 
-            using var bmp = new Bitmap(pngPath);
-            var mono = Binarize(bmp);
+            foreach (string suffix in suffixes) {
 
-            var rows = DetectRows(mono);
-            var glyphs = new List<GlyphEntry>();
-            string[] codes = charOrder.Split([' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
-            int code = 0;
-            foreach (var row in rows)
-            {
-                var segments = SegmentRow(mono, row);
-                // compute baseline in row: bottommost pixel index across segments
-                List<(int left, int right)> nonDescenders = [];
-                int charOffset = 0;
-                foreach(var seg in segments)
+                string repoRoot = AppContext.BaseDirectory;
+                // Allow override
+                string pngPath = args.Length > 0 ? args[0] : Path.Combine(FindRepoRoot(), DefaultPng);
+                pngPath = pngPath.Replace("_P", "_" + suffix);
+                string OutputFnt = OutputFntSample.Replace("_P", "_" + suffix);
+                string OutputJson = OutputJsonSample.Replace("_P", "_" + suffix);
+
+                if (!File.Exists(pngPath))
                 {
-                    string s = codes[code + charOffset];
-                    charOffset++;
-                    if ("gjpqyQ@${}()[];\\/|_".Contains(s)) continue; // descender
-                    nonDescenders.Add(seg);
+                    Console.Error.WriteLine($"Input PNG not found: {pngPath}");
+                    return;
                 }
 
-                int rowBaseline = ComputeRowBaseline(mono, row, nonDescenders);
+                using var bmp = new Bitmap(pngPath);
+                var mono = Binarize(bmp);
 
-                foreach (var seg in segments)
+                var rows = DetectRows(mono);
+                var glyphs = new List<GlyphEntry>();
+                string[] codes = charOrder.Split([' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+                int code = 0;
+                foreach (var row in rows)
                 {
-                    var g = ExtractGlyph(mono, seg, row, rowBaseline, codes[code]);
-                    glyphs.Add(g);
-                    code++;
+                    var segments = SegmentRow(mono, row);
+                    // compute baseline in row: bottommost pixel index across segments
+                    List<(int left, int right)> nonDescenders = [];
+                    int charOffset = 0;
+                    foreach (var seg in segments)
+                    {
+
+                        string s = code < 91 ? codes[code + charOffset] : "^";
+                        charOffset++;
+                        if ("gjpqyQ@${}()[];\\/|_".Contains(s)) continue; // descender
+                        nonDescenders.Add(seg);
+                    }
+
+                    int rowBaseline = ComputeRowBaseline(mono, row, nonDescenders);
+
+                    foreach (var seg in segments)
+                    {
+                        if (code < 91)
+                        {
+                            var g = ExtractGlyph(mono, seg, row, rowBaseline, codes[code]);
+                            glyphs.Add(g);
+                            code++;
+                        }
+                    }
                 }
-            }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(OutputFnt) ?? ".");
-            using (var fs = File.Open(OutputFnt, FileMode.Create, FileAccess.Write))
-            using (var bw = new BinaryWriter(fs))
-            {
-                // Header
-                bw.Write(System.Text.Encoding.ASCII.GetBytes("ZEBRAFNT1")); // 8 bytes
-                bw.Write((int)glyphs.Count);
-                bw.Write((int)StartAscii);
-
-                foreach (var g in glyphs)
+                Directory.CreateDirectory(Path.GetDirectoryName(OutputFnt) ?? ".");
+                using (var fs = File.Open(OutputFnt, FileMode.Create, FileAccess.Write))
+                using (var bw = new BinaryWriter(fs))
                 {
-                    bw.Write((byte)Encoding.ASCII.GetBytes(g.Code)[0]);
-                    bw.Write((byte)g.Width);
-                    bw.Write((byte)g.Height);
-                    bw.Write((sbyte)g.XOffset);
-                    bw.Write((sbyte)g.YOffset);
-                    bw.Write((int)g.Data.Length);
-                    bw.Write(g.Data);
+                    // Header
+                    bw.Write(System.Text.Encoding.ASCII.GetBytes("ZEBRAFNT1")); // 8 bytes
+                    bw.Write((int)glyphs.Count);
+                    bw.Write((int)StartAscii);
+
+                    foreach (var g in glyphs)
+                    {
+                        bw.Write((byte)Encoding.ASCII.GetBytes(g.Code)[0]);
+                        bw.Write((byte)g.Width);
+                        bw.Write((byte)g.Height);
+                        bw.Write((sbyte)g.XOffset);
+                        bw.Write((sbyte)g.YOffset);
+                        bw.Write((int)g.Data.Length);
+                        bw.Write(g.Data);
+                    }
                 }
+
+                // Write JSON manifest
+                int maxWidth = glyphs.Max(g => g.Width);
+                int maxHeight = glyphs.Max(g => g.Height);
+                int space = maxWidth / 5; // arbitrary space width
+
+                var manifest = new
+                {
+                    width = maxWidth,
+                    height = maxHeight,
+                    baseline = 0,
+                    space = space,
+                    chars = glyphs.ToDictionary(g => g.Code, g => new
+                    {
+                        code = g.Code,
+                        width = g.Width,
+                        height = g.Height,
+                        xOffset = g.XOffset,
+                        yOffset = g.YOffset,
+                        x = g.X,
+                        y = g.Y,
+                        bytes = g.BytesAsText()
+                    })
+                }; ;
+                Directory.CreateDirectory(Path.GetDirectoryName(OutputJson) ?? ".");
+                File.WriteAllText(OutputJson, JsonSerializer.Serialize(manifest, JsonSerializerOptions));
+
+                Console.WriteLine($"Wrote {OutputFnt} ({glyphs.Count} glyphs) and {OutputJson}");
             }
-
-            // Write JSON manifest
-            var manifest = glyphs.Select(g => new
-            {
-                code = g.Code,
-                width = g.Width,
-                height = g.Height,
-                xOffset = g.XOffset,
-                yOffset = g.YOffset,
-                x = g.X,
-                y = g.Y,
-                bytes = g.BytesAsText()
-            }).ToArray();
-            Directory.CreateDirectory(Path.GetDirectoryName(OutputJson) ?? ".");
-            File.WriteAllText(OutputJson, JsonSerializer.Serialize(manifest, JsonSerializerOptions));
-
-            Console.WriteLine($"Wrote {OutputFnt} ({glyphs.Count} glyphs) and {OutputJson}");
         }
 
         static readonly JsonSerializerOptions JsonSerializerOptions = new() { WriteIndented = true,
@@ -210,6 +235,9 @@ private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W
                        || !IsColEmptyInRow(mono, x+1, row)
                        || !IsColEmptyInRow(mono, x + 2, row)
                        || !IsColEmptyInRow(mono, x + 3, row)
+                       || !IsColEmptyInRow(mono, x + 4, row)
+                       || !IsColEmptyInRow(mono, x + 5, row)
+
                        )
                     ) x++;
                 int right = x - 1;
