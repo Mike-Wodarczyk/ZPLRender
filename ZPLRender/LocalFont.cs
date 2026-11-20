@@ -19,8 +19,14 @@ namespace ZPLRender
             [JsonPropertyName("space")]
             public int Space { get; set; } = -1;
 
+            [JsonPropertyName("yOffset")]
+            public int YOffset { get; set; } = 0;
+
             [JsonPropertyName("bitmap")]
             public int[] Bitmap { get; set; } = [];
+
+            [JsonPropertyName("bytes")]
+            public string[] Bytes { get; set; } = [];
         }
 
 
@@ -42,26 +48,43 @@ namespace ZPLRender
 
         public MonoBitmap GetRenderedChar(string character)
         {
-            if (RenderedFontData.ContainsKey(character))
+            if (RenderedFontData.TryGetValue(character, out MonoBitmap? value1))
             {
-                return RenderedFontData[character];
+                return value1;
             }
             else
             {
-                if (Chars.ContainsKey(character))
+                if (Chars.TryGetValue(character, out CharacterData? charData))
                 {
-                    CharacterData charData = Chars[character];
                     int w = charData.Width > 0 ? charData.Width : Width;
                     int h = charData.Height > 0 ? charData.Height : Height;
                     MonoBitmap charBitmap = new(w, h);
-                    for (int y = 0; y < h ; y++)
+                    if (charData.Bytes.Length > 0)
                     {
-                        for (int x = 0; x < w ; x++)
+                        for (int y = 0; y < h; y++)
                         {
-                            int bitIndex = y * Width + x;
-                            if (bitIndex < charData.Bitmap.Length && charData.Bitmap[bitIndex] == 1)
+                            string line = y < charData.Bytes.Length ? charData.Bytes[y] : "";
+                            for (int x = 0; x < w; x++)
                             {
-                                charBitmap.SetPixel(x, y);
+                                char bit = x < line.Length ? line[x] : '0';
+                                if (bit == '1')
+                                {
+                                    charBitmap.SetPixel(x, y);
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        for (int y = 0; y < h; y++)
+                        {
+                            for (int x = 0; x < w; x++)
+                            {
+                                int bitIndex = y * Width + x;
+                                if (bitIndex < charData.Bitmap.Length && charData.Bitmap[bitIndex] == 1)
+                                {
+                                    charBitmap.SetPixel(x, y);
+                                }
                             }
                         }
                     }
@@ -70,6 +93,7 @@ namespace ZPLRender
                 }
                 else
                 {
+                    return new MonoBitmap(1, 1);
                     throw new ArgumentException($"Character '{character}' not found in font.");
                 }
             }

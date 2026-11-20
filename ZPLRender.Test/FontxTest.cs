@@ -6,7 +6,7 @@ namespace ZPLRender.Test
     [TestClass]
     public class FontxTest
     {
-        private const int Size = 1200;
+        
 
         [DataRow("0")]
         [DataRow("B")]
@@ -54,7 +54,7 @@ namespace ZPLRender.Test
 ^XZ";
 
             ZPL2Bitmap zpl2Bitmap = new();
-            MonoBitmap bitmap = zpl2Bitmap.Render(zpl, Size, Size);
+            MonoBitmap bitmap = zpl2Bitmap.Render(zpl,1211, 1249);
 
             if (!string.IsNullOrEmpty(TestSettings.ImageOutputPath))
                 bitmap.SavePng(Path.Combine(TestSettings.ImageOutputPath, $"Font_{fontChar}.png"));

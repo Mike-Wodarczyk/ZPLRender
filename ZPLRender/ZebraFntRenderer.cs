@@ -69,7 +69,7 @@ public static class ZebraFntRenderer
             }
             else
             {
-                throw new ArgumentException($"Character '{rune}' not found in font.", nameof(text));
+                //throw new ArgumentException($"Character '{rune}' not found in font.", nameof(text));
             }
         }
 

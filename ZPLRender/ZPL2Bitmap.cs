@@ -177,11 +177,11 @@ namespace ZPLRender
             }
 
             LocalFont? font = null;
-            if (settings.CurrentFont == "0")
+            if (settings.CurrentFont.Length == 1)
             {
                 if (!settings.Fonts.TryGetValue(settings.CurrentFont, out font))
                 {
-                    Stream? stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("ZPLRender.Font_0.json") ?? throw new Exception("Embedded resource 'Font_0.json' not found. Ensure it is added to the project as an embedded resource.");
+                    Stream? stream = Assembly.GetExecutingAssembly().GetManifestResourceStream($"ZPLRender.Zebra_{settings.CurrentFont}.json") ?? throw new Exception($"Embedded resource 'Zebra_{settings.CurrentFont}.json' not found. Ensure it is added to the project as an embedded resource.");
                     using var reader = new StreamReader(stream);
                     string json = reader.ReadToEnd();
                     font = System.Text.Json.JsonSerializer.Deserialize<LocalFont>(json);
@@ -612,12 +612,12 @@ namespace ZPLRender
             int spaceDistance = 5;
 
             int stepDistanceX = currentFontWidth > 0 ? currentFontWidth + spaceDistance : font.Width + spaceDistance;
-            int textHeight = currentFontHeight > 0 ? currentFontHeight : font.Height;
+            int textHeight = currentFontHeight > 0 ? currentFontHeight : font.Height + font.Baseline;
             if (block == null || block.Width <= 0)
             {
                 int fieldWidth = Math.Max(1, text.Length * stepDistanceX);
                 RenderLineOfText(canvas, text, font, currentFieldOriginX, currentFieldOriginY, currentFontWidth, currentFontHeight,
-                    stepDistanceX, 0, currentFontOrientation, fieldWidth, textHeight, fieldReverse: fieldReverse, labelReverse: labelReverse);
+                    currentFontOrientation, fieldWidth, textHeight, fieldReverse: fieldReverse, labelReverse: labelReverse);
                 return;
             }
 
@@ -649,29 +649,33 @@ namespace ZPLRender
                         }
                         break;
                 }
-                int y = lineIndex * lineHeight;
+                int y = (lineIndex +1) * lineHeight;
                 RenderLineOfText(canvas, line, font, currentFieldOriginX, currentFieldOriginY, currentFontWidth, currentFontHeight,
-                    stepDistanceX, 0, currentFontOrientation, block.Width, textHeight, x, y, extraPerGap, remainder, fieldReverse, labelReverse,
+                    currentFontOrientation, block.Width, textHeight, x, y, extraPerGap, remainder, fieldReverse, labelReverse,
                     advanceMissingSpace: true);
             }
         }
 
-        private static void RenderLineOfText(MonoBitmap canvas, string text, LocalFont font, int fieldX, int fieldY, int currentFontWidth,
-            int currentFontHeight, int stepDistanceX, int stepDistanceY, char orientation, int fieldWidth, int fieldHeight,
-            int lineX = 0, int lineY = 0, int extraPerGap = 0, int remainder = 0, bool fieldReverse = false, bool labelReverse = false,
+        private static void RenderLineOfText(MonoBitmap canvas, string text, LocalFont font, int blockOriginX, int blockOriginY, int currentFontWidth,
+            int currentFontHeight,  char orientation, int fieldWidth, int fieldHeight,
+            int textStartPositingInBlockX = 0, int textStartPositionInBlockY = 0, int extraPerGap = 0, int remainder = 0, bool fieldReverse = false, bool labelReverse = false,
             bool advanceMissingSpace = false)
         {
-            int positionX = lineX;
-            int positionY = lineY;
+            int withinBlockPositionX = textStartPositingInBlockX;
+            int withinBlockPositionY = textStartPositionInBlockY;
             for (int i = 0; i < text.Length; i++)
             {
-                if (text[i] == ' ' && (extraPerGap > 0 || remainder > 0))
-                {
-                    positionX += extraPerGap + (remainder > 0 ? 1 : 0);
-                    if (remainder > 0) remainder--;
-                }
+                //if (text[i] == ' ' && (extraPerGap > 0 || remainder > 0))
+                //{
+                //    positionX += extraPerGap + (remainder > 0 ? 1 : 0);
+                //    if (remainder > 0) remainder--;
+                //}
                 if (text[i] != ' ' || font.Chars.ContainsKey(" "))
                 {
+                    if (!font.Chars.ContainsKey(text.Substring(i, 1)))
+                    {
+                        continue;
+                    }
                     LocalFont.CharacterData c =  font.Chars[text.Substring(i, 1)];
                     MonoBitmap monoBitmap = font.GetRenderedChar(text.Substring(i, 1));
 
@@ -688,22 +692,26 @@ namespace ZPLRender
 
                     if (currentFontHeight != font.Height || currentFontWidth != font.Width)
                     {
-                        monoBitmap = monoBitmap.Scale(currentFontWidth, currentFontHeight);
+                        int charHeight =  c.Height > 0 ?  currentFontHeight * c.Height / font.Height : currentFontHeight;
+                        int charWidth = c.Width > 0 ? currentFontWidth * c.Width / font.Width : currentFontWidth;
+                        monoBitmap = monoBitmap.Scale(charWidth,charHeight);
                     }
+
+                    int yBaselineOffset = - currentFontHeight * c.YOffset / font.Height - currentFontHeight * c.Height / font.Height; 
 
                     int x = orientation switch
                     {
-                        'R' => fieldX + fieldHeight - positionY - monoBitmap.Height,
-                        'I' => fieldX - positionX - monoBitmap.Width,
-                        'B' => fieldX + positionY - monoBitmap.Height,
-                        _ => fieldX + positionX
+                        'R' => blockOriginX + fieldHeight - withinBlockPositionY - monoBitmap.Height + yBaselineOffset,
+                        'I' => blockOriginX - withinBlockPositionX - monoBitmap.Width,
+                        'B' => blockOriginX + withinBlockPositionY - monoBitmap.Height - yBaselineOffset,
+                        _ => blockOriginX + withinBlockPositionX
                     };
                     int y = orientation switch
                     {
-                        'R' => fieldY + positionX,
-                        'I' => fieldY + fieldHeight - positionY - monoBitmap.Height,
-                        'B' => fieldY - positionX - monoBitmap.Width, //+ fieldWidth - positionX - monoBitmap.Width,
-                        _ => fieldY + positionY - fieldHeight
+                        'R' => blockOriginY + withinBlockPositionX,
+                        'I' => blockOriginY + fieldHeight - withinBlockPositionY - monoBitmap.Height + yBaselineOffset,
+                        'B' => blockOriginY - withinBlockPositionX - monoBitmap.Width, //+ fieldWidth - positionX - monoBitmap.Width,
+                        _ => blockOriginY + withinBlockPositionY  + yBaselineOffset
                     };
                     monoBitmap = orientation switch
                     {
@@ -727,12 +735,12 @@ namespace ZPLRender
 
                     int space = c.Space > 0 ? c.Space : font.Space;
 
-                    positionX += currentFontWidth + space*5;                    
+                    withinBlockPositionX += currentFontWidth + space;                    
                 }
                 else if (advanceMissingSpace)
                 {
                     int glyphWidth = currentFontWidth > 0 ? currentFontWidth : font.Width * currentFontHeight / font.Height;
-                    positionX += glyphWidth + font.Space;
+                    withinBlockPositionX += glyphWidth ;
                 }
             }
         }
@@ -742,8 +750,8 @@ namespace ZPLRender
             if (font.Chars.TryGetValue(character.ToString(), out LocalFont.CharacterData? data))
                 return glyphWidth + (data.Space > 0 ? data.Space : font.Space);
             if (character == ' ')
-                return glyphWidth + font.Space;
-            throw new ArgumentException($"Character '{character}' not found in font.");
+                return glyphWidth;
+            return 0;  // character not found is skipped.
         }
 
         private static int MeasureBitmapText(string text, LocalFont font, int glyphWidth)
