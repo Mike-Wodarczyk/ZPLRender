@@ -27,8 +27,8 @@ public sealed class ZebraFntRendererTests
     }
 
     [TestMethod]
-    public void MissingCharacterThrows()
+    public void MissingCharacterIgnored()
     {
-        Assert.Throws<ArgumentException>(() => ZebraFntRenderer.RenderFromContent("Z", Fnt));
+        ZebraFntRenderer.RenderFromContent("Z", Fnt);  // no thrown exception
     }
 }

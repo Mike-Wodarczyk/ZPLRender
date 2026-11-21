@@ -695,7 +695,9 @@ namespace ZPLRender
                     if (currentFontHeight != font.Height || currentFontWidth != font.Width)
                     {
                         int charHeight =  c.Height > 0 ?  currentFontHeight * c.Height / font.Height : currentFontHeight;
+                        charHeight = charHeight <= 0 ? 1 : charHeight;
                         int charWidth = c.Width > 0 ? currentFontWidth * c.Width / font.Width : currentFontWidth;
+                        charWidth = charWidth <= 0 ? 1 : charWidth;
                         monoBitmap = monoBitmap.Scale(charWidth,charHeight);
                     }
 
