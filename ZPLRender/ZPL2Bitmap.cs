@@ -206,8 +206,11 @@ namespace ZPLRender
         {
             int[] codewords = Code128Barcode.Encode(data);
             int moduleWidth = 2;
+
+            static int getW(char w) => (w - '0');
+
             int totalWidth = codewords.Sum(codeword =>
-                Code128Barcode.Patterns[codeword].Sum(width => width - '0') * moduleWidth);
+                Code128Barcode.Patterns[codeword].Sum(getW) * moduleWidth);
             int position = 0;
             bool isBar = true;
 

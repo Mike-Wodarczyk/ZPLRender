@@ -14,8 +14,8 @@ namespace MonochromeBitmap
 
         public MonoBitmap(int width, int height)
         {
-            if (width <= 0) throw new System.ArgumentOutOfRangeException(nameof(width));
-            if (height <= 0) throw new System.ArgumentOutOfRangeException(nameof(height));
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
 
             _width = width;
             _height = height;
@@ -27,7 +27,7 @@ namespace MonochromeBitmap
         // Pixels in the overlapping region are xor'd (this = this ^ other). Non-overlapping areas are untouched.
         public void Xor(MonoBitmap other, int offsetX = 0, int offsetY = 0)
         {
-            if (other == null) throw new System.ArgumentNullException(nameof(other));
+            ArgumentNullException.ThrowIfNull(other);
 
             int destX0 = System.Math.Max(0, offsetX);
             int destY0 = System.Math.Max(0, offsetY);
@@ -49,7 +49,7 @@ namespace MonochromeBitmap
 
         public void Subtract(MonoBitmap other, int offsetX = 0, int offsetY = 0)
         {
-            if (other == null) throw new System.ArgumentNullException(nameof(other));
+            ArgumentNullException.ThrowIfNull(other);
 
             int destX0 = System.Math.Max(0, offsetX);
             int destY0 = System.Math.Max(0, offsetY);
@@ -71,7 +71,7 @@ namespace MonochromeBitmap
 
         public void Add(MonoBitmap other, int offsetX = 0, int offsetY = 0)
         {
-            if (other == null) throw new System.ArgumentNullException(nameof(other));
+            ArgumentNullException.ThrowIfNull(other);
 
             int destX0 = System.Math.Max(0, offsetX);
             int destY0 = System.Math.Max(0, offsetY);
@@ -100,81 +100,79 @@ namespace MonochromeBitmap
             if (string.IsNullOrEmpty(filePath)) throw new System.ArgumentNullException(nameof(filePath));
 
 
-            using (var fs = System.IO.File.Open(filePath, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.None))
-                WriteToStream(fs);
+            using var fs = System.IO.File.Open(filePath, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.None);
+            WriteToStream(fs);
         }
 
         private void WriteToStream(FileStream fs)
         {
-            using (var bw = new System.IO.BinaryWriter(fs))
+            using var bw = new System.IO.BinaryWriter(fs);
+            int rowBytes = (_width + 7) / 8;
+            int paddedRowBytes = (rowBytes + 3) & ~3; // pad to 4-byte boundary
+            int imageSize = paddedRowBytes * _height;
+
+            int paletteSize = 2 * 4; // 2 entries, 4 bytes each (RGBQUAD)
+            int offBits = 14 + 40 + paletteSize;
+            int fileSize = offBits + imageSize;
+
+            // BITMAPFILEHEADER (14 bytes)
+            bw.Write((ushort)0x4D42); // 'BM'
+            bw.Write((uint)fileSize);
+            bw.Write((ushort)0);
+            bw.Write((ushort)0);
+            bw.Write((uint)offBits);
+
+            // BITMAPINFOHEADER (40 bytes)
+            bw.Write((uint)40); // biSize
+            bw.Write((int)_width); // biWidth
+            bw.Write((int)_height); // biHeight (positive => bottom-up)
+            bw.Write((ushort)1); // biPlanes
+            bw.Write((ushort)1); // biBitCount = 1
+            bw.Write((uint)0); // biCompression = BI_RGB
+            bw.Write((uint)imageSize); // biSizeImage
+            bw.Write((int)3780); // biXPelsPerMeter (~96 DPI)
+            bw.Write((int)3780); // biYPelsPerMeter
+            bw.Write((uint)2); // biClrUsed
+            bw.Write((uint)0); // biClrImportant
+
+            // Color table: index 0 = white (background), index 1 = black (foreground)
+            // Each entry: B, G, R, Reserved
+            bw.Write((byte)255); bw.Write((byte)255); bw.Write((byte)255); bw.Write((byte)0);
+            bw.Write((byte)0); bw.Write((byte)0); bw.Write((byte)0); bw.Write((byte)0);
+
+            // Pixel data: rows bottom-up
+            byte[] row = new byte[paddedRowBytes];
+            for (int rowIdx = _height - 1; rowIdx >= 0; rowIdx--)
             {
-                int rowBytes = (_width + 7) / 8;
-                int paddedRowBytes = (rowBytes + 3) & ~3; // pad to 4-byte boundary
-                int imageSize = paddedRowBytes * _height;
+                System.Array.Clear(row, 0, row.Length);
+                int bytePos = 0;
+                byte current = 0;
+                int bitInByte = 7; // MSB first
 
-                int paletteSize = 2 * 4; // 2 entries, 4 bytes each (RGBQUAD)
-                int offBits = 14 + 40 + paletteSize;
-                int fileSize = offBits + imageSize;
-
-                // BITMAPFILEHEADER (14 bytes)
-                bw.Write((ushort)0x4D42); // 'BM'
-                bw.Write((uint)fileSize);
-                bw.Write((ushort)0);
-                bw.Write((ushort)0);
-                bw.Write((uint)offBits);
-
-                // BITMAPINFOHEADER (40 bytes)
-                bw.Write((uint)40); // biSize
-                bw.Write((int)_width); // biWidth
-                bw.Write((int)_height); // biHeight (positive => bottom-up)
-                bw.Write((ushort)1); // biPlanes
-                bw.Write((ushort)1); // biBitCount = 1
-                bw.Write((uint)0); // biCompression = BI_RGB
-                bw.Write((uint)imageSize); // biSizeImage
-                bw.Write((int)3780); // biXPelsPerMeter (~96 DPI)
-                bw.Write((int)3780); // biYPelsPerMeter
-                bw.Write((uint)2); // biClrUsed
-                bw.Write((uint)0); // biClrImportant
-
-                // Color table: index 0 = white (background), index 1 = black (foreground)
-                // Each entry: B, G, R, Reserved
-                bw.Write((byte)255); bw.Write((byte)255); bw.Write((byte)255); bw.Write((byte)0);
-                bw.Write((byte)0); bw.Write((byte)0); bw.Write((byte)0); bw.Write((byte)0);
-
-                // Pixel data: rows bottom-up
-                byte[] row = new byte[paddedRowBytes];
-                for (int rowIdx = _height - 1; rowIdx >= 0; rowIdx--)
+                for (int x = 0; x < _width; x++)
                 {
-                    System.Array.Clear(row, 0, row.Length);
-                    int bytePos = 0;
-                    byte current = 0;
-                    int bitInByte = 7; // MSB first
-
-                    for (int x = 0; x < _width; x++)
-                    {
                     bool pixel = GetPixelBool(x, rowIdx);
-                        if (pixel)
-                        {
-                            current |= (byte)(1 << bitInByte);
-                        }
-
-                        bitInByte--;
-                        if (bitInByte < 0)
-                        {
-                            row[bytePos++] = current;
-                            current = 0;
-                            bitInByte = 7;
-                        }
+                    if (pixel)
+                    {
+                        current |= (byte)(1 << bitInByte);
                     }
 
-                    if (bitInByte != 7)
+                    bitInByte--;
+                    if (bitInByte < 0)
                     {
                         row[bytePos++] = current;
+                        current = 0;
+                        bitInByte = 7;
                     }
-
-                    // remaining bytes (if any) are already zero due to Array.Clear
-                    bw.Write(row, 0, row.Length);
                 }
+
+                if (bitInByte != 7)
+                {
+                    row[bytePos++] = current;
+                }
+
+                // remaining bytes (if any) are already zero due to Array.Clear
+                bw.Write(row, 0, row.Length);
             }
         }
 
@@ -384,7 +382,7 @@ namespace MonochromeBitmap
         // Blit source bitmap onto this bitmap at destination offset (destX,destY). Overwrites.
         public void Blit(MonoBitmap src, int destX, int destY)
         {
-            if (src == null) throw new System.ArgumentNullException(nameof(src));
+            ArgumentNullException.ThrowIfNull(src);
             // Simple per-pixel copy (safe). Could be optimized.
             for (int y = 0; y < src.Height; y++)
             {
@@ -419,12 +417,12 @@ namespace MonochromeBitmap
         // Produces an 8-bit grayscale PNG where set pixels are black (0) and clear pixels are white (255).
         public void WritePngStream(System.IO.Stream stream)
         {
-            if (stream == null) throw new System.ArgumentNullException(nameof(stream));
+            ArgumentNullException.ThrowIfNull(stream);
 
             using var bw = new System.IO.BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true);
 
             // PNG signature
-            bw.Write(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A });
+            bw.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
 
             // IHDR
             byte[] ihdr = new byte[13];
@@ -483,7 +481,7 @@ namespace MonochromeBitmap
             WriteChunk(bw, "IDAT", zlib);
 
             // IEND
-            WriteChunk(bw, "IEND", Array.Empty<byte>());
+            WriteChunk(bw, "IEND", []);
         }
 
         public void SavePng(string filePath)
@@ -662,7 +660,7 @@ namespace MonochromeBitmap
         // 40-byte structure so palette/pixel reads stay aligned when biSize is larger than 40.
         private static void ConsumeExtendedBitmapInfoHeader(BinaryReader br, uint biSize)
         {
-            if (br == null) throw new ArgumentNullException(nameof(br));
+            ArgumentNullException.ThrowIfNull(br);
             if (biSize < 40) throw new InvalidDataException("Unsupported BMP header");
 
             const uint bitmapInfoHeaderSize = 40;
@@ -678,7 +676,7 @@ namespace MonochromeBitmap
 
         public MonoBitmap Scale(int newWidth, int newHeight)
         {
-            if (newWidth <= 0 || newHeight <= 0) throw new System.ArgumentOutOfRangeException("New dimensions must be positive");
+            if (newWidth <= 0 || newHeight <= 0) throw new System.ArgumentOutOfRangeException("newWidth, newHeight dimensions must be positive");
             var scaled = new MonoBitmap(newWidth, newHeight);
             for (int y = 0; y < newHeight; y++)
             {
