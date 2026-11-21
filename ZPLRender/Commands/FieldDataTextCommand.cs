@@ -8,5 +8,5 @@ internal sealed class FieldDataTextCommand : ZPLCommandBase
         command.StartsWith("^FD", StringComparison.Ordinal) && settings.Operation == "Text";
 
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command) =>
-        settings.Renderer.DrawFieldText(bitmap, command, settings);
+        ZPL2Bitmap.DrawFieldText(bitmap, command, settings);
 }

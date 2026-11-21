@@ -29,6 +29,8 @@ namespace ZPLRender
             public string[] Bytes { get; set; } = [];
         }
 
+        [JsonPropertyName("isScalable")]
+        public bool IsScalable { get; set; }
 
         [JsonPropertyName("width")]
         public int Width { get; set; }

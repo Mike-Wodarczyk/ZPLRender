@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics.X86;
 using System.Text;
 using System.Text.Json;
@@ -33,7 +34,7 @@ namespace ZebraFontBuilder
                 strings.Add(sb.ToString());
                 sb.Clear();
             }           
-            return strings.ToArray();
+            return [.. strings];
         }
     }
 
@@ -56,6 +57,12 @@ private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W
         {
             List<string> suffixes = ["0", "B", "D", "E", "F", "G", "H", "P", "Q", "R", "S", "T", "U", "V", "CON000", "CON001"];
 
+            Dictionary<string, string> missingCodes = new()
+            {
+                { "H" ,  "a b c d e f g h i j k l m n o p q r s t u v w x y z" },
+                {"R", "-" }
+            };
+
             foreach (string suffix in suffixes) {
 
                 string repoRoot = AppContext.BaseDirectory;
@@ -76,11 +83,17 @@ private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W
 
                 var rows = DetectRows(mono);
                 var glyphs = new List<GlyphEntry>();
-                string[] codes = charOrder.Split([' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+                string[] codes = [.. charOrder.Split([' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Where(c =>  !missingCodes.ContainsKey(suffix) || !missingCodes[suffix].Contains(c))];
                 int code = 0;
                 foreach (var row in rows)
                 {
-                    var segments = SegmentRow(mono, row);
+                    int breakGap = suffix switch
+                    {
+                        "P" => 3,
+                        "Q" => 3,
+                        _ => 8
+                    };
+                    var segments = SegmentRow(mono, row,breakGap);
                     // compute baseline in row: bottommost pixel index across segments
                     List<(int left, int right)> nonDescenders = [];
                     int charOffset = 0;
@@ -134,10 +147,11 @@ private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W
 
                 var manifest = new
                 {
+                    isScalable = suffix == "0",
                     width = maxWidth,
                     height = maxHeight,
                     baseline = 0,
-                    space = space,
+                    space,
                     chars = glyphs.ToDictionary(g => g.Code, g => new
                     {
                         code = g.Code,
@@ -217,7 +231,7 @@ private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W
             return true;
         }
 
-        private static List<(int left, int right)> SegmentRow(bool[,] mono, (int top, int bottom) row)
+        private static List<(int left, int right)> SegmentRow(bool[,] mono, (int top, int bottom) row, int breakSize)
         {
             int w = mono.GetLength(1);
             var segments = new List<(int, int)>();
@@ -229,16 +243,18 @@ private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W
                 if (x >= w) break;
                 int left = x;
 
+                bool areColsNotEmpty(int col)
+                {
+                    for (int i = 0; i < breakSize; i++)
+                    {
+                        if (col + i >= w) return false;
+                        if (!IsColEmptyInRow(mono, col + i, row)) return true;
+                    }
+                    return false;
+                }
 
-                while ( (x+3) < w && 
-                     (    !IsColEmptyInRow(mono, x, row) 
-                       || !IsColEmptyInRow(mono, x+1, row)
-                       || !IsColEmptyInRow(mono, x + 2, row)
-                       || !IsColEmptyInRow(mono, x + 3, row)
-                       || !IsColEmptyInRow(mono, x + 4, row)
-                       || !IsColEmptyInRow(mono, x + 5, row)
-
-                       )
+                while ( (x+breakSize) < w && 
+                   areColsNotEmpty(x)
                     ) x++;
                 int right = x - 1;
                 segments.Add((left, right));

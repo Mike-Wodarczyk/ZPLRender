@@ -36,7 +36,7 @@ internal sealed class FieldDataTextFileCommand : ZPLCommandBase
         }
         else
         {
-            settings.Renderer.DrawFieldText(bitmap, command, settings);
+            ZPL2Bitmap.DrawFieldText(bitmap, command, settings);
         }
     }
 }

@@ -167,7 +167,7 @@ namespace ZPLRender
             _ => -1
         };
 
-        internal void DrawFieldText(MonoBitmap canvas, string command, GlobalSettings settings)
+        internal static void DrawFieldText(MonoBitmap canvas, string command, GlobalSettings settings)
         {
             string text = command[3..];
             if (settings.CurrentFontHeight <= 0 && settings.CurrentFontWidth <= 0)
@@ -194,8 +194,10 @@ namespace ZPLRender
 
             if (font != null)
             {
+                int w = font.IsScalable ? settings.CurrentFontWidth : font.Width;
+                int h = font.IsScalable ? settings.CurrentFontHeight : font.Height;
                 DrawText(canvas, text, font, settings.CurrentFieldTextOriginX, settings.CurrentFieldTextOriginY,
-                    settings.CurrentFontWidth, settings.CurrentFontHeight, settings.CurrentFontOrientation,
+                    w, h, settings.CurrentFontOrientation,
                     settings.CurrentFieldBlock, settings.CurrentFieldReverse, settings.CurrentLabelReverse);
             }
         }
@@ -651,14 +653,14 @@ namespace ZPLRender
                 }
                 int y = (lineIndex +1) * lineHeight;
                 RenderLineOfText(canvas, line, font, currentFieldOriginX, currentFieldOriginY, currentFontWidth, currentFontHeight,
-                    currentFontOrientation, block.Width, textHeight, x, y, extraPerGap, remainder, fieldReverse, labelReverse,
+                    currentFontOrientation, block.Width, textHeight, y, fieldReverse, labelReverse,
                     advanceMissingSpace: true);
             }
         }
 
         private static void RenderLineOfText(MonoBitmap canvas, string text, LocalFont font, int blockOriginX, int blockOriginY, int currentFontWidth,
-            int currentFontHeight,  char orientation, int fieldWidth, int fieldHeight,
-            int textStartPositingInBlockX = 0, int textStartPositionInBlockY = 0, int extraPerGap = 0, int remainder = 0, bool fieldReverse = false, bool labelReverse = false,
+            int currentFontHeight,  char orientation, int fieldHeight,
+            int textStartPositingInBlockX = 0, int textStartPositionInBlockY = 0, bool fieldReverse = false, bool labelReverse = false,
             bool advanceMissingSpace = false)
         {
             int withinBlockPositionX = textStartPositingInBlockX;
