@@ -10,6 +10,7 @@ namespace ZPLRender
         internal int CurrentFieldOriginY;
         internal int CurrentFieldTextOriginX;
         internal int CurrentFieldTextOriginY;
+        internal bool CurrentFieldTextOriginIsBaseline;
         internal char CurrentCommandPrefix = '^';
         internal char CurrentControlPrefix = '~';
         internal char CurrentDelimiter = ',';

@@ -198,7 +198,8 @@ namespace ZPLRender
                 int h = font.IsScalable ? settings.CurrentFontHeight : font.Height;
                 DrawText(canvas, text, font, settings.CurrentFieldTextOriginX, settings.CurrentFieldTextOriginY,
                     w, h, settings.CurrentFontOrientation,
-                    settings.CurrentFieldBlock, settings.CurrentFieldReverse, settings.CurrentLabelReverse);
+                    settings.CurrentFieldBlock, settings.CurrentFieldReverse, settings.CurrentLabelReverse,
+                    settings.CurrentFieldTextOriginIsBaseline);
             }
         }
 
@@ -612,7 +613,7 @@ namespace ZPLRender
         private static void DrawText(MonoBitmap canvas, string text, LocalFont font, int currentFieldOriginX, 
             int currentFieldOriginY, int currentFontWidth, int currentFontHeight, 
             char currentFontOrientation, FieldBlock? block = null, bool fieldReverse = false,
-            bool labelReverse = false)
+            bool labelReverse = false, bool textOriginIsBaseline = false)
         {
             int spaceDistance = 5;
 
@@ -622,7 +623,8 @@ namespace ZPLRender
             {
                 int fieldWidth = Math.Max(1, text.Length * stepDistanceX);
                 RenderLineOfText(canvas, text, font, currentFieldOriginX, currentFieldOriginY, currentFontWidth, currentFontHeight,
-                    currentFontOrientation, fieldWidth, textHeight, fieldReverse: fieldReverse, labelReverse: labelReverse);
+                    currentFontOrientation, fieldWidth, textHeight, fieldReverse: fieldReverse, labelReverse: labelReverse,
+                    textOriginIsBaseline: textOriginIsBaseline);
                 return;
             }
 
@@ -657,14 +659,14 @@ namespace ZPLRender
                 int y = (lineIndex +1) * lineHeight;
                 RenderLineOfText(canvas, line, font, currentFieldOriginX, currentFieldOriginY, currentFontWidth, currentFontHeight,
                     currentFontOrientation, block.Width, textHeight, y, fieldReverse, labelReverse,
-                    advanceMissingSpace: true);
+                    advanceMissingSpace: true, textOriginIsBaseline: textOriginIsBaseline);
             }
         }
 
         private static void RenderLineOfText(MonoBitmap canvas, string text, LocalFont font, int blockOriginX, int blockOriginY, int currentFontWidth,
             int currentFontHeight,  char orientation, int fieldHeight,
             int textStartPositingInBlockX = 0, int textStartPositionInBlockY = 0, bool fieldReverse = false, bool labelReverse = false,
-            bool advanceMissingSpace = false)
+            bool advanceMissingSpace = false, bool textOriginIsBaseline = false)
         {
             int withinBlockPositionX = textStartPositingInBlockX;
             int withinBlockPositionY = textStartPositionInBlockY;
@@ -704,7 +706,9 @@ namespace ZPLRender
                         monoBitmap = monoBitmap.Scale(charWidth,charHeight);
                     }
 
-                    int yBaselineOffset = - currentFontHeight * c.YOffset / font.Height - currentFontHeight * c.Height / font.Height; 
+                    int yBaselineOffset = textOriginIsBaseline
+                        ? -currentFontHeight * c.YOffset / font.Height - currentFontHeight * c.Height / font.Height
+                        : 0;
 
                     int x = orientation switch
                     {
