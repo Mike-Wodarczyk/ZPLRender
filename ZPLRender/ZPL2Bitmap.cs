@@ -724,7 +724,8 @@ namespace ZPLRender
                         monoBitmap = monoBitmap.Scale(charWidth,charHeight);
                     }
 
-                    int yBaselineOffset = - currentFontHeight * c.YOffset / font.Height - currentFontHeight * c.Height / font.Height; 
+                    int glyphHeight = c.Height > 0 ? c.Height : font.Height;
+                    int yBaselineOffset = - currentFontHeight * c.YOffset / font.Height - currentFontHeight * glyphHeight / font.Height;
 
                     int x = orientation switch
                     {

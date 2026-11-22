@@ -59,6 +59,42 @@ public sealed class FontDefaultsTests
     }
 
     [TestMethod]
+    public void EmptyFontWidthScalesProportionally()
+    {
+        AssertSame(Render("^XA^FT10,50^A0N,24^FDABC^FS^XZ"),
+            Render("^XA^FT10,50^A0N,24,^FDABC^FS^XZ"));
+        AssertSame(Render("^XA^FT10,50^A0N,0,20^FDABC^FS^XZ"),
+            Render("^XA^FT10,50^A0N,,20^FDABC^FS^XZ"));
+    }
+
+    [TestMethod]
+    public void DefaultBitmapFontIsDrawnAboveTextBaseline()
+    {
+        MonoBitmap bitmap = Render("^XA^FT10,50^FDA^FS^XZ");
+        Assert.IsTrue(Enumerable.Range(0, bitmap.Width).Any(x =>
+            Enumerable.Range(41, 9).Any(y => bitmap.GetPixelBool(x, y))));
+        Assert.IsFalse(Enumerable.Range(0, bitmap.Width).Any(x =>
+            Enumerable.Range(50, 9).Any(y => bitmap.GetPixelBool(x, y))));
+    }
+
+    [TestMethod]
+    public void BitmapDefaultFontIsMagnified()
+    {
+        MonoBitmap normal = Render("^XA^CFA,9,5^FT10,60^FDA^FS^XZ");
+        MonoBitmap enlarged = Render("^XA^CFA,18,10^FT10,60^FDA^FS^XZ");
+        Assert.IsGreaterThan(normal.CountSetBits(), enlarged.CountSetBits());
+    }
+
+    [TestMethod]
+    public void InvalidDefaultsDoNotReplacePreviousDefaults()
+    {
+        ZPL2Bitmap renderer = new();
+        MonoBitmap bitmap = renderer.Render("^XA^CF0,24,16^CF0,invalid^FT10,50^FDABC^FS^XZ", 200, 120);
+        CollectionAssert.Contains(renderer.Errors.ToArray(), "Invalid ^CF command: ^CF0,invalid");
+        AssertSame(Render("^XA^FT10,50^A0N,24,16^FDABC^FS^XZ"), bitmap);
+    }
+
+    [TestMethod]
     public void DefaultsResumeAfterFieldOverridesAndBarcode()
     {
         AssertSame(

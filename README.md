@@ -6,6 +6,7 @@ ZPLRender is a .NET library for rendering a supported subset of Zebra Programmin
 
 - Render ZPL to a monochrome bitmap with a caller-selected width and height.
 - Render text using bundled Zebra fonts and TrueType font helpers.
+- Set default text fonts and dimensions with `^CF`; fonts 1–9 fall back to font 0 at a height of 12 dots.
 - Draw graphic primitives and inline/downloaded graphics.
 - Render Code 128, UPC-A, EAN-13, Interleaved 2 of 5, QR Code, and Data Matrix barcodes.
 - Read and write bitmap images, save BMP or PNG files, and manipulate pixels with `MonoBitmap`.

@@ -39,7 +39,7 @@ internal sealed class FontCommand : ZPLCommandBase
             if (int.TryParse(parts[1], out int fontHeight))
             {
                 settings.CurrentFontHeight = fontHeight;
-                if (parts.Length < 3)
+                if (parts.Length < 3 || parts[2].Length == 0)
                     settings.CurrentFontWidth = 0;
             }
             else
@@ -54,6 +54,8 @@ internal sealed class FontCommand : ZPLCommandBase
             if (int.TryParse(parts[2], out int fontWidth))
             {
                 settings.CurrentFontWidth = fontWidth;
+                if (parts.Length >= 2 && parts[1].Length == 0)
+                    settings.CurrentFontHeight = 0;
             }
             else
             {
