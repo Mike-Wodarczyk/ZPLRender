@@ -59,6 +59,7 @@ internal sealed class FontAtCommand : ZPLCommandBase
             settings.CurrentFontFile = parts[3];
         }
 
+        settings.HasFieldFont = true;
         settings.Operation = "TextFile";
     }
 }

@@ -10,7 +10,7 @@ internal sealed class FontCommand : ZPLCommandBase
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
         string[] parts = settings.SplitParameters(command, 2);
-        if (parts.Length > 0 && parts[0].Length > 2)
+        if (parts[0].Length is < 1 or > 2)
         {
             settings.RecipeErrors.Add($"Invalid ^A0 command: {command}");
             return;
@@ -18,6 +18,11 @@ internal sealed class FontCommand : ZPLCommandBase
 
         settings.CurrentFont = parts[0][..1];
         settings.CurrentFontOrientation = settings.CurrentFieldOrientation;
+        if (!settings.HasFontDefaults && settings.CurrentFont[0] is >= '1' and <= '9')
+        {
+            settings.CurrentFontHeight = 12;
+            settings.CurrentFontWidth = 0;
+        }
         if (parts[0].Length >= 2)
         {
             char orientation = parts[0][1];
@@ -29,11 +34,13 @@ internal sealed class FontCommand : ZPLCommandBase
             settings.CurrentFontOrientation = orientation;
         }
 
-        if (parts.Length >= 2)
+        if (parts.Length >= 2 && parts[1].Length > 0)
         {
             if (int.TryParse(parts[1], out int fontHeight))
             {
                 settings.CurrentFontHeight = fontHeight;
+                if (parts.Length < 3)
+                    settings.CurrentFontWidth = 0;
             }
             else
             {
@@ -42,7 +49,7 @@ internal sealed class FontCommand : ZPLCommandBase
             }
         }
 
-        if (parts.Length >= 3)
+        if (parts.Length >= 3 && parts[2].Length > 0)
         {
             if (int.TryParse(parts[2], out int fontWidth))
             {
@@ -55,6 +62,7 @@ internal sealed class FontCommand : ZPLCommandBase
             }
         }
 
+        settings.HasFieldFont = true;
         settings.Operation = "Text";
     }
 }

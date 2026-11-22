@@ -17,5 +17,7 @@ internal sealed class FieldOrientationCommand : ZPLCommandBase
         }
 
         settings.CurrentFieldOrientation = orientation.Length == 0 ? 'N' : orientation[0];
+        if (!settings.HasFieldFont)
+            settings.CurrentFontOrientation = settings.CurrentFieldOrientation;
     }
 }

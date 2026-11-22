@@ -181,7 +181,18 @@ namespace ZPLRender
             {
                 if (!settings.Fonts.TryGetValue(settings.CurrentFont, out font))
                 {
-                    Stream? stream = Assembly.GetExecutingAssembly().GetManifestResourceStream($"ZPLRender.Zebra_{settings.CurrentFont}.json") ?? throw new Exception($"Embedded resource 'Zebra_{settings.CurrentFont}.json' not found. Ensure it is added to the project as an embedded resource.");
+                    string resource = settings.CurrentFont switch
+                    {
+                        "A" => "Font_0",
+                        "1" or "2" or "3" or "4" or "5" or "6" or "7" or "8" or "9" => "Zebra_0",
+                        _ => $"Zebra_{settings.CurrentFont}"
+                    };
+                    Stream? stream = Assembly.GetExecutingAssembly().GetManifestResourceStream($"ZPLRender.{resource}.json");
+                    if (stream == null)
+                    {
+                        settings.RecipeErrors.Add($"Font '{settings.CurrentFont}' is not available.");
+                        return;
+                    }
                     using var reader = new StreamReader(stream);
                     string json = reader.ReadToEnd();
                     font = System.Text.Json.JsonSerializer.Deserialize<LocalFont>(json);
@@ -194,8 +205,17 @@ namespace ZPLRender
 
             if (font != null)
             {
-                int w = font.IsScalable ? settings.CurrentFontWidth : font.Width;
-                int h = font.IsScalable ? settings.CurrentFontHeight : font.Height;
+                int w = settings.CurrentFontWidth;
+                int h = settings.CurrentFontHeight;
+                if (!font.IsScalable)
+                {
+                    int xScale = w > 0 ? Math.Clamp((w + font.Width / 2) / font.Width, 1, 10) : 0;
+                    int yScale = h > 0 ? Math.Clamp((h + font.Height / 2) / font.Height, 1, 10) : 0;
+                    xScale = xScale > 0 ? xScale : yScale;
+                    yScale = yScale > 0 ? yScale : xScale;
+                    w = font.Width * xScale;
+                    h = font.Height * yScale;
+                }
                 DrawText(canvas, text, font, settings.CurrentFieldTextOriginX, settings.CurrentFieldTextOriginY,
                     w, h, settings.CurrentFontOrientation,
                     settings.CurrentFieldBlock, settings.CurrentFieldReverse, settings.CurrentLabelReverse);

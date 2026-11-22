@@ -13,11 +13,16 @@ namespace ZPLRender
         internal char CurrentCommandPrefix = '^';
         internal char CurrentControlPrefix = '~';
         internal char CurrentDelimiter = ',';
-        internal int CurrentFontHeight;
+        internal int CurrentFontHeight = 9;
         internal int DefaultFontHeight = 10;
-        internal int CurrentFontWidth;
+        internal int CurrentFontWidth = 5;
         internal string CurrentFontFile = "";
-        internal string CurrentFont = "0";
+        internal string CurrentFont = "A";
+        internal string DefaultFont = "A";
+        internal int DefaultTextHeight = 9;
+        internal int DefaultTextWidth = 5;
+        internal bool HasFontDefaults;
+        internal bool HasFieldFont;
         internal char CurrentFieldOrientation = 'N';
         internal bool CurrentLabelReverse;
         internal bool CurrentFieldReverse;
@@ -27,7 +32,7 @@ namespace ZPLRender
         internal readonly Dictionary<string, TrueTypeFontFile> TrueTypeFonts = [];
         internal readonly Dictionary<string, LocalGraphic> DownloadedGraphics = [];
         internal FieldBlock? CurrentFieldBlock;
-        internal string Operation = "";
+        internal string Operation = "Text";
         internal readonly List<string> RecipeErrors = [];
         internal char CurrentBarcodeOrientation = 'N';
         internal int CurrentBarcodeHeight = 10;
