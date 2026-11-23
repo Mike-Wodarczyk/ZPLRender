@@ -83,6 +83,7 @@ private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W
 
                 var rows = DetectRows(mono);
                 var glyphs = new List<GlyphEntry>();
+                var characterGaps = new List<int>();
                 string[] codes = [.. charOrder.Split([' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Where(c =>  !missingCodes.ContainsKey(suffix) || !missingCodes[suffix].Contains(c))];
                 int code = 0;
                 foreach (var row in rows)
@@ -94,6 +95,11 @@ private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W
                         _ => 8
                     };
                     var segments = SegmentRow(mono, row,breakGap);
+                    for (int i = 1; i < segments.Count; i++)
+                    {
+                        characterGaps.Add(segments[i].left - segments[i - 1].right - 1);
+                    }
+
                     // compute baseline in row: bottommost pixel index across segments
                     List<(int left, int right)> nonDescenders = [];
                     int charOffset = 0;
@@ -119,6 +125,20 @@ private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W
                     }
                 }
 
+                int spaceWidth = Median(characterGaps);
+                int space = characterGaps.Count > 0 ? characterGaps.Min() : 0;
+                if (spaceWidth > 0)
+                {
+                    int maxGlyphHeight = glyphs.Max(g => g.Height);
+                    glyphs.Add(new GlyphEntry
+                    {
+                        Code = " ",
+                        Width = spaceWidth,
+                        Height = maxGlyphHeight,
+                        Data = new byte[((spaceWidth + 7) / 8) * maxGlyphHeight]
+                    });
+                }
+
                 Directory.CreateDirectory(Path.GetDirectoryName(OutputFnt) ?? ".");
                 using (var fs = File.Open(OutputFnt, FileMode.Create, FileAccess.Write))
                 using (var bw = new BinaryWriter(fs))
@@ -141,9 +161,8 @@ private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W
                 }
 
                 // Write JSON manifest
-                int maxWidth = glyphs.Max(g => g.Width);
+                int maxWidth = glyphs.Where(g => g.Code != " ").Max(g => g.Width);
                 int maxHeight = glyphs.Max(g => g.Height);
-                int space = maxWidth / 5; // arbitrary space width
 
                 var manifest = new
                 {
@@ -186,6 +205,16 @@ private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W
                 dir = dir.Parent;
             }
             return AppContext.BaseDirectory;
+        }
+
+        private static int Median(List<int> values)
+        {
+            if (values.Count == 0) return 0;
+            int[] sorted = [.. values.Order()];
+            int middle = sorted.Length / 2;
+            return sorted.Length % 2 == 0
+                ? (sorted[middle - 1] + sorted[middle]) / 2
+                : sorted[middle];
         }
 
         private static bool[,] Binarize(Bitmap bmp)

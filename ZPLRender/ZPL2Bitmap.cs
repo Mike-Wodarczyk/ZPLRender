@@ -704,6 +704,7 @@ namespace ZPLRender
                         monoBitmap = monoBitmap.Scale(charWidth,charHeight);
                     }
 
+                    int characterWidth = monoBitmap.Width;
                     int yBaselineOffset = - currentFontHeight * c.YOffset / font.Height - currentFontHeight * c.Height / font.Height; 
 
                     int x = orientation switch
@@ -742,7 +743,7 @@ namespace ZPLRender
 
                     int space = c.Space > 0 ? c.Space : font.Space;
 
-                    withinBlockPositionX += currentFontWidth + space;                    
+                    withinBlockPositionX += (text[i] == ' ' ? characterWidth : currentFontWidth) + space;
                 }
                 else if (advanceMissingSpace)
                 {
@@ -755,7 +756,12 @@ namespace ZPLRender
         private static int BitmapCharacterAdvance(char character, LocalFont font, int glyphWidth)
         {
             if (font.Chars.TryGetValue(character.ToString(), out LocalFont.CharacterData? data))
-                return glyphWidth + (data.Space > 0 ? data.Space : font.Space);
+            {
+                int characterWidth = character == ' ' && data.Width > 0 && font.Width > 0
+                    ? Math.Max(1, glyphWidth * data.Width / font.Width)
+                    : glyphWidth;
+                return characterWidth + (data.Space > 0 ? data.Space : font.Space);
+            }
             if (character == ' ')
                 return glyphWidth;
             return 0;  // character not found is skipped.
