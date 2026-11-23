@@ -175,6 +175,25 @@ public sealed class TrueTypeFontRendererTests
         AssertBitmapsEqual(expected, actual);
     }
 
+    [TestMethod]
+    public void FontIdentifierMapsToDownloadedTrueTypeFont()
+    {
+        string font = GetRequiredFontPath();
+        byte[] bytes = File.ReadAllBytes(font);
+        string download = $"~DUF.TTF,{bytes.Length},{Convert.ToHexString(bytes)}";
+        ZPL2Bitmap renderer = new();
+
+        MonoBitmap mapped = renderer.Render(
+            $"^XA{download}^CWF,F.TTF^FO10,10^AFN,12,0^FDAB^FS^XZ",
+            120, 100);
+        MonoBitmap explicitFont = new ZPL2Bitmap().Render(
+            $"^XA{download}^FO10,10^A@N,12,0,F.TTF^FDAB^FS^XZ",
+            120, 100);
+
+        Assert.IsFalse(renderer.AnyErrors, string.Join(", ", renderer.Errors));
+        AssertBitmapsEqual(explicitFont, mapped);
+    }
+
     private static int FirstSetX(MonoBitmap bitmap, int startY, int endY)
     {
         for (int x = 0; x < bitmap.Width; x++)

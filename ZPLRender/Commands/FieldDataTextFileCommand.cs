@@ -10,7 +10,16 @@ internal sealed class FieldDataTextFileCommand : ZPLCommandBase
     public override void Execute(MonoBitmap bitmap, GlobalSettings settings, string command)
     {
         string text = command[3..];
-        if (settings.TrueTypeFonts.TryGetValue(settings.CurrentFontFile, out TrueTypeFontFile? ttf))
+        if (!settings.TrueTypeFonts.TryGetValue(settings.CurrentFontFile, out TrueTypeFontFile? ttf))
+        {
+            int driveSeparator = settings.CurrentFontFile.IndexOf(':');
+            string fontName = driveSeparator >= 0
+                ? settings.CurrentFontFile[(driveSeparator + 1)..]
+                : settings.CurrentFontFile;
+            settings.TrueTypeFonts.TryGetValue(fontName, out ttf);
+        }
+
+        if (ttf is not null)
         {
             MonoBitmap textBM = TrueTypeFontRenderer.RenderFromFontBytes(text, ttf.Bytes, 
                 settings.CurrentFontHeight > 0 ? settings.CurrentFontHeight : settings.DefaultFontHeight,

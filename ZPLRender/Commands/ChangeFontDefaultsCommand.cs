@@ -24,6 +24,26 @@ internal sealed class ChangeFontDefaultsCommand : ZPLCommandBase
         settings.CurrentFontHeight = fontHeight;
         settings.CurrentFontWidth = fontWidth;
         settings.CurrentFontOrientation = settings.CurrentFieldOrientation;
-        settings.Operation = "Text";
+        if (settings.FontIdentifiers.TryGetValue(parts[0], out string? fontIdentifier))
+        {
+            int driveSeparator = fontIdentifier.IndexOf(':');
+            string fontFile = driveSeparator >= 0
+                ? fontIdentifier[(driveSeparator + 1)..]
+                : fontIdentifier;
+            if (fontFile.Length == 1)
+            {
+                settings.CurrentFont = fontFile;
+                settings.Operation = "Text";
+            }
+            else
+            {
+                settings.CurrentFontFile = fontFile;
+                settings.Operation = "TextFile";
+            }
+        }
+        else
+        {
+            settings.Operation = "Text";
+        }
     }
 }

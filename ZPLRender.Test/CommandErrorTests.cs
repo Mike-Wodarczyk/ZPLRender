@@ -14,6 +14,9 @@ namespace ZPLRender.Test
         [DataRow("^GFA,x,1,1,00", "Invalid command ^GFA,x,1,1")]
         [DataRow("~CF0,abc,5", "Invalid ~CF command: ~CF0,abc,5")]
         [DataRow("~CF0,9,0", "Invalid ~CF command: ~CF0,9,0")]
+        [DataRow("^CW0", "Invalid ^CW command: ^CW0")]
+        [DataRow("^CW00,0", "Invalid ^CW command: ^CW00,0")]
+        [DataRow("^CW#,0", "Invalid ^CW command: ^CW#,0")]
         public void InvalidSplitCommandParametersAreReported(string command, string expectedError)
         {
             ZPL2Bitmap renderer = new();
@@ -61,6 +64,21 @@ namespace ZPLRender.Test
             for (int y = 0; y < defaultFont.Height; y++)
                 for (int x = 0; x < defaultFont.Width; x++)
                     Assert.AreEqual(explicitFont[x, y], defaultFont[x, y], $"Pixel {x},{y}");
+        }
+
+        [TestMethod]
+        public void ChangeFontMapsAnIdentifierToAFont()
+        {
+            ZPL2Bitmap renderer = new();
+
+            var mapped = renderer.Render("^XA^CWF,0^FO0,0^AFN,18,10^FDAB^FS^XZ", 40, 25);
+            var explicit = new ZPL2Bitmap().Render("^XA^FO0,0^A0N,18,10^FDAB^FS^XZ", 40, 25);
+
+            Assert.IsFalse(renderer.AnyErrors, string.Join(',', renderer.Errors));
+            Assert.AreEqual(explicit.CountSetBits(), mapped.CountSetBits());
+            for (int y = 0; y < mapped.Height; y++)
+                for (int x = 0; x < mapped.Width; x++)
+                    Assert.AreEqual(explicit[x, y], mapped[x, y], $"Pixel {x},{y}");
         }
     }
 }

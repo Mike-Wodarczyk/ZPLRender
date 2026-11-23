@@ -19,6 +19,7 @@ namespace ZPLRender
         internal int CurrentFontWidth;
         internal string CurrentFontFile = "";
         internal string CurrentFont = "0";
+        internal readonly Dictionary<string, string> FontIdentifiers = [];
         internal char CurrentFieldOrientation = 'N';
         internal bool CurrentLabelReverse;
         internal bool CurrentFieldReverse;
