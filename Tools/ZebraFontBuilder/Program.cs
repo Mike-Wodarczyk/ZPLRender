@@ -3,8 +3,6 @@ using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics.X86;
 using System.Text;
 using System.Text.Json;
-using static System.Runtime.InteropServices.JavaScript.JSType;
-
 namespace ZebraFontBuilder
 {
     internal class GlyphEntry
@@ -41,21 +39,30 @@ namespace ZebraFontBuilder
     internal static class Program
     {
         // Defaults
-        private const string DefaultPng = @"ZPLRender.Test\Assets\Zebra_P.png";
-        private const string OutputFntSample = @"ZPLRender.Test\Assets\Zebra_P.fnt";
-        private const string OutputJsonSample = @"ZPLRender.Test\Assets\Zebra_P.json";
+        private const string DefaultPng = "ZPLRender.Test/Assets/Zebra_0.png";
+        private const string OutputFntSample = "ZPLRender.Test/Assets/Zebra_0.fnt";
+        private const string OutputJsonSample = "ZPLRender.Test/Assets/Zebra_0.json";
         private const int StartAscii = 32; // map first glyph to ASCII 32 by default
 
 
-private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W X Y Z
+        private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W X Y Z
             a b c d e f g h i j k l m n o p q r s t u v w x y z
-0 1 2 3 4 5 6 7 8 9 ! @ # $ % & * ( ) { } [ ] : "" ; ' < > , . ? / | - + _ = ^";
+0 1 2 3 4 5 6 7 8 9 ! @ # $ % & * ( ) { } [ ] : "" ; ' < > , . ? / | - + _ = ^ \ ` ~";
 
 
 
         private static void Main(string[] args)
         {
-            List<string> suffixes = ["0", "B", "D", "E", "F", "G", "H", "P", "Q", "R", "S", "T", "U", "V", "CON000", "CON001"];
+            if (args.Length is > 2)
+            {
+                Console.Error.WriteLine("Usage:\n  ZebraFontBuilder [input.png [output.json]]");
+                Environment.ExitCode = 2;
+                return;
+            }
+
+            List<string> suffixes = args.Length == 0
+                ? ["0", "B", "D", "E", "F", "G", "H", "P", "Q", "R", "S", "T", "U", "V", "CON000", "CON001"]
+                : [InferSuffix(args[0])];
 
             Dictionary<string, string> missingCodes = new()
             {
@@ -65,12 +72,22 @@ private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W
 
             foreach (string suffix in suffixes) {
 
-                string repoRoot = AppContext.BaseDirectory;
-                // Allow override
-                string pngPath = args.Length > 0 ? args[0] : Path.Combine(FindRepoRoot(), DefaultPng);
-                pngPath = pngPath.Replace("_P", "_" + suffix);
-                string OutputFnt = OutputFntSample.Replace("_P", "_" + suffix);
-                string OutputJson = OutputJsonSample.Replace("_P", "_" + suffix);
+                string repoRoot = FindRepoRoot();
+                string pngPath = args.Length > 0
+                    ? Path.GetFullPath(args[0])
+                    : Path.Combine(repoRoot, DefaultPng.Replace("/", Path.DirectorySeparatorChar.ToString()));
+                if (args.Length == 0)
+                {
+                    pngPath = pngPath.Replace("_0", "_" + suffix);
+                }
+                string OutputFnt = args.Length > 0
+                    ? Path.ChangeExtension(Path.GetFullPath(args.Length > 1 ? args[1] : OutputJsonSample), ".fnt")
+                    : Path.Combine(repoRoot, OutputFntSample.Replace("_0", "_" + suffix).Replace("/", Path.DirectorySeparatorChar.ToString()));
+                string OutputJson = args.Length > 1
+                    ? Path.GetFullPath(args[1])
+                    : args.Length > 0
+                        ? Path.ChangeExtension(pngPath, ".json")
+                        : Path.Combine(repoRoot, OutputJsonSample.Replace("_0", "_" + suffix).Replace("/", Path.DirectorySeparatorChar.ToString()));
 
                 if (!File.Exists(pngPath))
                 {
@@ -95,19 +112,17 @@ private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W
                         _ => 8
                     };
                     var segments = SegmentRow(mono, row,breakGap);
-                    for (int i = 1; i < segments.Count; i++)
+                        for (int i = 1; i < segments.Count; i++)
                     {
                         characterGaps.Add(segments[i].left - segments[i - 1].right - 1);
                     }
 
                     // compute baseline in row: bottommost pixel index across segments
                     List<(int left, int right)> nonDescenders = [];
-                    int charOffset = 0;
-                    foreach (var seg in segments)
+                    for (int i = 0; i < segments.Count; i++)
                     {
-
-                        string s = code < 91 ? codes[code + charOffset] : "^";
-                        charOffset++;
+                        var seg = segments[i];
+                        string s = code + i < codes.Length ? codes[code + i] : "^";
                         if ("gjpqyQ@${}()[];\\/|_".Contains(s)) continue; // descender
                         nonDescenders.Add(seg);
                     }
@@ -116,7 +131,7 @@ private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W
 
                     foreach (var seg in segments)
                     {
-                        if (code < 91)
+                        if (code < codes.Length)
                         {
                             var g = ExtractGlyph(mono, seg, row, rowBaseline, codes[code]);
                             glyphs.Add(g);
@@ -193,6 +208,14 @@ private const string charOrder = @"A B C D E F G H I J K L M N O P Q R S T U V W
         static readonly JsonSerializerOptions JsonSerializerOptions = new() { WriteIndented = true,
            };
 
+        private static string InferSuffix(string pngPath)
+        {
+            string name = Path.GetFileNameWithoutExtension(pngPath);
+            int separator = name.LastIndexOf('_');
+            return separator >= 0 && separator + 1 < name.Length
+                ? name[(separator + 1)..]
+                : "0";
+        }
 
         private static string FindRepoRoot()
         {
