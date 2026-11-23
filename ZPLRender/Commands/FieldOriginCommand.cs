@@ -15,6 +15,7 @@ internal sealed class FieldOriginCommand : ZPLCommandBase
             settings.CurrentFieldOriginY = y;
             settings.CurrentFieldTextOriginX = x;
             settings.CurrentFieldTextOriginY = y;
+            settings.CurrentFieldTextOriginIsBaseline = false;
         }
         else
         {
