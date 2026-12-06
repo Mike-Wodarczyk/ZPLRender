@@ -1,0 +1,56 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Remove="Assets\CON000.fnt" />
+  </ItemGroup>
+
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\CON000.fnt" />
+    <EmbeddedResource Include="Assets\CON001.FNT" />
+    <EmbeddedResource Include="Simple0Text_bitmap.bmp" />
+    <EmbeddedResource Include="smiley.bmp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MSTest" Version="4.5.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MonochromeBitmap\MonochromeBitmap.csproj" />
+    <ProjectReference Include="..\ZPLRender\ZPLRender.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="CompareImages\FieldBlockBlankLinesSpacingAndFieldSeparatorAreHonored.bmp">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="CompareImages\FieldBlockBlankLinesSpacingAndFieldSeparatorAreHonored.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="CompareImages\ReverseGraphicBoxFlipsExistingBits.bmp">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="CompareImages\ReverseGraphicBoxFlipsExistingBits.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="CompareImages\Simple0Text.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="CompareImages\UpcARendersGuardAndDigitPatternsWithComputedCheckDigit.bmp">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,44 @@
+using MonochromeBitmap;
+using System.Reflection;
+
+namespace ZPLRender.Test
+{
+    [TestClass]
+    public class FO_Con000FontRotationTest
+    {
+        private const int Size = 500;
+
+        [TestMethod]
+        [DataRow('N')]
+        [DataRow('R')]
+        [DataRow('I')]
+        [DataRow('B')]
+        public void RenderRotation(char orientation)
+        {
+            string con000Location = Assembly.GetExecutingAssembly().GetManifestResourceNames().FirstOrDefault(rn => rn.Contains("CON000.FNT", StringComparison.CurrentCultureIgnoreCase))
+                ?? throw new InvalidDataException("Embedded resource CON000.FNT not found");
+            using Stream strCon000 = Assembly.GetExecutingAssembly().GetManifestResourceStream(con000Location)
+                ?? throw new InvalidDataException($"Embedded resource {con000Location} could not be opened");
+            string con000cmd = FontFileToZebraCommand.LoadFontFileCommand("CON000.FNT", strCon000);
+
+            // The + is 21 dots wide/tall and centered on 200,200.
+            string zpl = $@"^XA
+{con000cmd}
+^FO200,200^A@{orientation},30,0,CON000.FNT^FDABC^FS
+^FO190,200^GB21,1,1^FS
+^FO200,190^GB1,21,1^FS
+^XZ";
+
+            ZPL2Bitmap zpl2Bitmap = new();
+            MonoBitmap bitmap = zpl2Bitmap.Render(zpl, Size, Size);
+
+            if (!string.IsNullOrEmpty(TestSettings.ImageOutputPath))
+                bitmap.SavePng(Path.Combine(TestSettings.ImageOutputPath, $"FO_Con000FontRotation_{orientation}.png"));
+
+            if (zpl2Bitmap.AnyErrors)
+                Assert.Fail(string.Join(',', zpl2Bitmap.Errors));
+
+            Assert.IsTrue(bitmap.GetPixelBool(200, 200), "Origin marker + should be drawn at 200,200.");
+        }
+    }
+}

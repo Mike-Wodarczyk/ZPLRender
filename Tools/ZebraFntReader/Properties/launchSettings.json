@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "ZebraFntReader": {
+      "commandName": "Project",
+      "commandLineArgs": " tojson \"C:\\Users\\mikew\\source\\repos\\ZPLRender\\ZPLRender.Test\\Assets\\CON000.FNT\"  \"C:\\Users\\mikew\\source\\repos\\ZPLRender\\ZPLRender.Test\\Assets\\CON000_test.json\"  "
+    }
+  }
+}

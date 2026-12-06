@@ -1,0 +1,44 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Remove="Font_0.json" />
+    <None Remove="Zebra_0.json" />
+    <None Remove="Zebra_B.json" />
+    <None Remove="Zebra_D.json" />
+    <None Remove="Zebra_E.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Font_0.json" />
+    <EmbeddedResource Include="Zebra0.fnt" LogicalName="ZPLRender.Zebra0.fnt" />
+    <EmbeddedResource Include="Zebra_0.json" />
+    <EmbeddedResource Include="Zebra_B.json" />
+    <EmbeddedResource Include="Zebra_D.json" />
+    <EmbeddedResource Include="Zebra_E.json" />
+	<EmbeddedResource Include="Zebra_F.json" />
+	<EmbeddedResource Include="Zebra_G.json" />
+	<EmbeddedResource Include="Zebra_H.json" />
+	<EmbeddedResource Include="Zebra_P.json" />
+	<EmbeddedResource Include="Zebra_Q.json" />
+	<EmbeddedResource Include="Zebra_R.json" />
+	<EmbeddedResource Include="Zebra_S.json" />
+	<EmbeddedResource Include="Zebra_T.json" />
+	<EmbeddedResource Include="Zebra_U.json" />
+	<EmbeddedResource Include="Zebra_V.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Commands\DownloadTrueTypeFontCommand.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MonochromeBitmap\MonochromeBitmap.csproj" />
+  </ItemGroup>
+
+</Project>
